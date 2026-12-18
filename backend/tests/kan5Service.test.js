@@ -21,7 +21,7 @@ jest.mock('../src/modules/audit', () => ({
 jest.mock('../src/modules/records/records.service', () => ({
   find: jest.fn(), download: jest.fn(),
 }));
-jest.mock('../src/modules/coding/llm.service', () => ({ analyze: jest.fn() }));
+jest.mock('../src/modules/coding/llm.service', () => ({ analyze: jest.fn(), analyzePdf: jest.fn() }));
 const records = require('../src/modules/records/records.service');
 const llm = require('../src/modules/coding/llm.service');
 const coding = require('../src/modules/coding/coding.service');
@@ -74,9 +74,13 @@ describe('KAN-5 AI processing and review service',()=>{
     records.find.mockResolvedValue({...record,status:'ANALYZING'});
     await expect(coding.run(1,actor,null)).rejects.toMatchObject({code:'ANALYSIS_IN_PROGRESS',statusCode:409});
   });
-  test('refuses PDF analysis instead of inventing extracted text',async()=>{
+  test('routes PDF records through the multimodal provider',async()=>{
     records.find.mockResolvedValue({...record,fileType:'application/pdf'});
-    await expect(coding.run(1,actor,null)).rejects.toMatchObject({code:'TEXT_EXTRACTION_UNSUPPORTED',statusCode:422});
+    const pdf=Buffer.from('%PDF-1.4 synthetic test');
+    records.download.mockResolvedValue({bytes:pdf,record:{...record,fileType:'application/pdf'}});
+    llm.analyzePdf.mockResolvedValue({model:'pdf-model',output:{clinical:{diagnoses:[],procedures:[],medications:[],summary:''},icd10:[],cpt:[],hcpcs:[]}});
+    await coding.run(1,actor,null);
+    expect(llm.analyzePdf).toHaveBeenCalledWith(pdf);
   });
   test('marks an LLM failure as failed and records an audit event',async()=>{
     llm.analyze.mockRejectedValue(new Error('service offline'));
