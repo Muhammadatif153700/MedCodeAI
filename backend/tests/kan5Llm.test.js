@@ -76,13 +76,25 @@ test('Groq GPT-OSS uses strict schema without changing other providers', async()
     expect(format).toMatchObject({type:'json_schema',json_schema:{strict:true}});
     expect(body.messages[0].content).toContain('Illustrative synthetic training examples');
     expect(body.messages[0].content).toContain('CPT 73562');
-    expect(body.messages[1].content).toBe('Synthetic note');
+    expect(JSON.parse(body.messages[1].content)).toEqual([{id:1,text:'Synthetic note'}]);
     const schema=format.json_schema.schema;
     expect(schema.required).toEqual(['clinical','icd10','cpt','hcpcs']);
     expect(schema.additionalProperties).toBe(false);
     expect(schema.properties.icd10.items.required).not.toContain('modifiers');
     expect(schema.properties.cpt.items.required).toContain('modifiers');
-    expect(schema.properties.cpt.items.properties.supportingText.enum).toEqual(['Synthetic note']);
+    expect(schema.properties.cpt.items.properties.evidenceIndex).toEqual({type:'integer'});
+    expect(schema.properties.cpt.items.properties).not.toHaveProperty('supportingText');
+    expect(schema.properties.cpt.items.required).toContain('evidenceIndex');
+    expect(JSON.stringify(schema)).not.toContain('Synthetic note');
+    const raw=structuredClone(sample);
+    raw.cpt=[{code:'12345',description:'Synthetic procedure',reason:'Documented',units:1,modifiers:[],evidenceIndex:2}];
+    global.fetch.mockResolvedValueOnce({ok:true,json:async()=>({choices:[{message:{content:JSON.stringify(raw)}}]})});
+    const grounded=await analyze('Synthetic note. Procedure performed.');
+    expect(grounded.output.cpt[0].supportingText).toBe('Procedure performed.');
+    expect(grounded.output.cpt[0]).not.toHaveProperty('evidenceIndex');
+    raw.cpt[0].evidenceIndex=9;
+    global.fetch.mockResolvedValueOnce({ok:true,json:async()=>({choices:[{message:{content:JSON.stringify(raw)}}]})});
+    await expect(analyze('Synthetic note. Procedure performed.')).rejects.toMatchObject({code:'LLM_INVALID_RESPONSE'});
     global.fetch.mockResolvedValueOnce({ok:true,json:async()=>({choices:[{message:{content:'{}'}}]})});
     await expect(analyze('Synthetic note')).rejects.toMatchObject({code:'LLM_INVALID_RESPONSE'});
   } finally { delete process.env.MEDCODE_LLM_URL; }
@@ -93,17 +105,15 @@ test('upstream access failure exposes only safe HTTP status for evaluator', asyn
 });
 
 
-test('source grounding offers literal sentence excerpts only, without reference codes',()=>{
-  const {sourceEvidenceSchema}=require('../src/modules/coding/llm.service');
+test('source grounding preserves literal sentence excerpts and rejects invalid references',()=>{
+  const {sourceExcerpts,resolveEvidence}=require('../src/modules/coding/llm.service');
   const note='Synthetic note. Right-side study performed; no other service.\nFollow-up scheduled.';
-  const schema=sourceEvidenceSchema(note);
-  for (const kind of ['icd10','cpt','hcpcs']) {
-    const evidence=schema.properties[kind].items.properties.supportingText;
-    expect(evidence.enum).toEqual(['Synthetic note.','Right-side study performed; no other service.','Follow-up scheduled.']);
-    expect(evidence.enum.every(s=>note.includes(s))).toBe(true);
-  }
-  // No source text from one request leaks to another request.
-  expect(sourceEvidenceSchema('Another note.').properties.cpt.items.properties.supportingText.enum).toEqual(['Another note.']);
-  expect(sourceEvidenceSchema('x'.repeat(8001)).properties.cpt.items.properties.supportingText).not.toHaveProperty('enum');
-  expect(sourceEvidenceSchema([{type:'file'}]).properties.cpt.items.properties.supportingText).not.toHaveProperty('enum');
+  const excerpts=sourceExcerpts(note);
+  expect(excerpts).toEqual(['Synthetic note.','Right-side study performed; no other service.','Follow-up scheduled.']);
+  expect(excerpts.every(s=>note.includes(s))).toBe(true);
+  expect(sourceExcerpts('Another note.')).toEqual(['Another note.']);
+  expect(sourceExcerpts('x'.repeat(8001))).toBeNull();
+  expect(sourceExcerpts([{type:'file'}])).toBeNull();
+  expect(()=>resolveEvidence({icd10:[{evidenceIndex:1,supportingText:'invented'}],cpt:[],hcpcs:[]},excerpts)).toThrow();
+  expect(()=>resolveEvidence({icd10:[{evidenceIndex:0}],cpt:[],hcpcs:[]},excerpts)).toThrow();
 });
