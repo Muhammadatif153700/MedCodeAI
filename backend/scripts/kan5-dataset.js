@@ -1,7 +1,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { SYSTEM_PROMPT, resultSchema, analyze, llmConfig, isGroq } = require('../src/modules/coding/llm.service');
-const cases = fs.readFileSync(path.join(__dirname, '../data/kan5/cases.jsonl'), 'utf8').trim().split('\n').map(JSON.parse);
+const cases = fs.readFileSync(path.join(__dirname, '../data/kan5/cases.jsonl'), 'utf8').trim().split('\n').map(key => JSON.parse(key));
 const kinds = ['icd10', 'cpt', 'hcpcs'];
 function verify() {
   const ids = new Set(), notes = new Set();
@@ -54,7 +54,11 @@ async function main() {
       const {output}=await analyze(row.note, { allowFallback: false });
       const match=score(row.expected,output,row.note);
       if (match) correct++;
-      console.log(JSON.stringify({id:row.id,match}));
+      const details = !match && process.argv.includes('--details')
+        ? { expected: keys(row.expected).map(key => JSON.parse(key)), predicted: keys(output).map(key => JSON.parse(key)),
+            unsupportedEvidence: kinds.flatMap(kind => output[kind].filter(item => !row.note.includes(item.supportingText)).map(item => ({kind,code:item.code}))) }
+        : {};
+      console.log(JSON.stringify({id:row.id,match,...details}));
       evaluated++;
     } catch (error) {
       console.log(JSON.stringify({id:row.id,match:false,error:error.code || 'REQUEST_FAILED',upstreamStatus:error.upstreamStatus}));

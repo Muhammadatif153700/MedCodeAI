@@ -74,6 +74,9 @@ test('Groq GPT-OSS uses strict schema without changing other providers', async()
     const body=JSON.parse(global.fetch.mock.calls[0][1].body);
     const format=body.response_format;
     expect(format).toMatchObject({type:'json_schema',json_schema:{strict:true}});
+    expect(body.messages[0].content).toContain('Illustrative synthetic training examples');
+    expect(body.messages[0].content).toContain('CPT 73562');
+    expect(body.messages[1].content).toBe('Synthetic note');
     const schema=format.json_schema.schema;
     expect(schema.required).toEqual(['clinical','icd10','cpt','hcpcs']);
     expect(schema.additionalProperties).toBe(false);

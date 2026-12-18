@@ -81,6 +81,21 @@ function isGroq(config) {
   return config.provider === 'openai' && new URL(config.endpoint).origin === 'https://api.groq.com';
 }
 const groqStrictModels = new Set(['openai/gpt-oss-120b', 'openai/gpt-oss-20b']);
+// Compact examples derived exclusively from the synthetic TRAIN split (05, 15, 17, 20).
+// Do not retrieve held-out cases or change the benchmark labels.
+const CODING_GUIDANCE = [
+  'Choose the most specific complete code supported by the documentation, including laterality and documented clinical qualifiers. Do not add unrelated diagnoses or routine symptoms already represented by a confirmed diagnosis.',
+  'Distinguish services actually performed or supplies actually furnished from planned services. Select CPT for procedures and HCPCS Level II for equipment/supplies; do not duplicate the same service across code families.',
+  'Use the units defined for the specific code, not the number of observations or views within one service. Use a laterality modifier when applicable to the procedure and documented; no modifier justifies bypassing an edit by itself.',
+  'Return all independently supported codes, once per distinct code and applicable modifier combination. Quote a contiguous exact phrase for every item. Use concise descriptions and reasons; empty arrays for unsupported categories.',
+  'Illustrative synthetic training examples (not exhaustive rules):',
+  'Outpatient cough, unspecified; suspected unconfirmed pneumonia -> ICD-10-CM R05.9. Do not code the suspected pneumonia.',
+  'Standard adult folding walker without wheels supplied -> HCPCS E0135, one unit, no modifier.',
+  'Right knee radiographs, three views, performed and interpreted -> CPT 73562, one unit, RT when applicable.',
+  'CBC ordered for next week, not performed today; no diagnosis documented -> no coding suggestions for this scheduling-only record.',
+  'Examples are analogies, not codes to copy blindly. Use the actual input, code definitions, date of service, and reviewer checks. These are suggestion rules, not a complete claim or payer edit determination.',
+].join(' ');
+
 const groqSchema = JSON.parse(JSON.stringify(localSchema, (key, value) =>
   ['minLength', 'maxLength', 'maxItems', 'minimum', 'maximum'].includes(key) ? undefined : value));
 
@@ -109,7 +124,10 @@ function createRequest(config, messages) {
   const response_format = isGroq(config) && groqStrictModels.has(config.model)
     ? { type: 'json_schema', json_schema: { name: 'medical_coding', strict: true, schema: groqSchema } }
     : { type: 'json_object' };
-  return { headers, body: { model: config.model, temperature: 0, response_format, messages } };
+  const guidedMessages = response_format.type === 'json_schema'
+    ? [{ ...messages[0], content: messages[0].content + ' ' + CODING_GUIDANCE }, ...messages.slice(1)]
+    : messages;
+  return { headers, body: { model: config.model, temperature: 0, response_format, messages: guidedMessages } };
 }
 
 async function callProvider(messages, config) {
