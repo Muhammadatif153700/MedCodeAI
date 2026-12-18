@@ -17,11 +17,9 @@ async function run(recordId, user, ip) {
   const encounter = await prisma.encounter.findUnique({ where: { id: record.encounterId } });
   if (!encounter || !['OPEN', 'CODING_IN_PROGRESS'].includes(encounter.status))
     throw fail('ENCOUNTER_LOCKED', 'Encounter does not accept new coding analyses', 409);
-  if (record.fileType !== 'text/plain')
-    throw fail('TEXT_EXTRACTION_UNSUPPORTED', 'AI analysis currently supports UTF-8 text records; PDF text extraction is not configured', 422);
   const { bytes } = await records.download(recordId);
-  const text = bytes.toString('utf8');
-  if (text.length > 40000 || !text.trim()) throw fail('INVALID_CLINICAL_TEXT', 'Record must contain 1 to 40000 text characters');
+  const text = record.fileType === 'text/plain' ? bytes.toString('utf8') : null;
+  if (text !== null && (text.length > 40000 || !text.trim())) throw fail('INVALID_CLINICAL_TEXT', 'Record must contain 1 to 40000 text characters');
   // Claim ownership before the network request to prevent parallel analyses.
   const claimed = await prisma.medicalRecord.updateMany({
     where: { id: recordId, status: { in: ['UPLOADED', 'ANALYZED', 'FAILED'] } },
@@ -37,7 +35,7 @@ async function run(recordId, user, ip) {
       await audit(tx, user, AUDIT_ACTIONS.AI_ANALYSIS_STARTED, AUDIT_ENTITIES.AI_ANALYSIS, row.id, ip);
       return row;
     });
-    const { model, output } = await llm.analyze(text);
+    const { model, output } = text === null ? await llm.analyzePdf(bytes) : await llm.analyze(text);
     // Validate every suggested code against the official code library stored in this database.
     // Never insert hallucinated codes or unknown modifiers as valid coding suggestions.
     const approved = [];
@@ -50,7 +48,7 @@ async function run(recordId, user, ip) {
       const lookup = type === 'ICD10' ? 'icd10Code' : type === 'CPT' ? 'cptCode' : 'hcpcsCode';
       for (const candidate of output[field]) {
         const exists = await prisma[lookup].findUnique({ where: { code: candidate.code } });
-        if (!exists || !text.includes(candidate.supportingText)) continue;
+        if (!exists || (text !== null && !text.includes(candidate.supportingText))) continue;
         const modifierCodes = [];
         if (type !== 'ICD10') {
           for (const modifier of candidate.modifiers || []) {
