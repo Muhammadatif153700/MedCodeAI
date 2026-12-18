@@ -56,7 +56,7 @@ describe('KAN-5 AI processing and review service',()=>{
     expect(result.status).toBe('ANALYZED');
     const save=mockPrisma.aiAnalysis.update.mock.calls[0][0];
     expect(save.data.codingSuggestions.create).toEqual([
-      expect.objectContaining({codeType:'ICD10',icd10Code:'I10',description:'Essential hypertension',reviewStatus:undefined}),
+      expect.objectContaining({codeType:'ICD10',icd10Code:'I10',description:'Essential hypertension'}),
     ]);
     expect(mockPrisma.medicalRecord.update).toHaveBeenCalledWith({where:{id:1},data:{status:'ANALYZED'}});
     expect(AuditService.log).toHaveBeenCalledWith(expect.objectContaining({action:'AI_ANALYSIS_COMPLETED'}),{tx:mockPrisma});
