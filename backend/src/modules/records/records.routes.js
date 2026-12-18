@@ -20,7 +20,7 @@ const pagination = {
     status: z.enum(['UPLOADED', 'ANALYZING', 'ANALYZED', 'FAILED']).optional(),
     from: z.string().datetime().optional(),
     to: z.string().datetime().optional(),
-  }).strict(),
+  }).strict().refine(q => !q.from || !q.to || Date.parse(q.from) <= Date.parse(q.to), { message: 'from must not be after to' }),
 };
 const upload = { body: z.object({
   encounterId: id,
@@ -28,7 +28,7 @@ const upload = { body: z.object({
   mimeType: z.enum(['text/plain', 'application/pdf']),
   contentBase64: z.string().min(4).max(14000000),
 }).strict() };
-const update = { body: z.object({ encounterId: id.optional() }).strict() };
+const update = { body: z.object({ encounterId: id }).strict() };
 
 router.use(authenticate);
 router.get('/', authorize(ROLES.ADMIN, ROLES.CODER, ROLES.REVIEWER, ROLES.BILLING_SPECIALIST),

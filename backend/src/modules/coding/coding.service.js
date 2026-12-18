@@ -1,9 +1,9 @@
-const { z } = require('zod');
 const { prisma } = require('../../config/prisma');
 const ApiError = require('../../utils/ApiError');
 const { AuditService, AUDIT_ACTIONS, AUDIT_ENTITIES } = require('../audit');
 const records = require('../records/records.service');
 const llm = require('./llm.service');
+const EncounterService = require('../encounters/encounter.service');
 
 const fail = (code, message, status = 400) => new ApiError(status, code, message);
 const audit = (tx, user, action, entity, id, ip) => AuditService.log({
@@ -14,6 +14,7 @@ const suggestionInclude = { icd10: true, cpt: true, hcpcs: true, modifiers: { in
 async function run(recordId, user, ip) {
   const record = await records.find(recordId);
   if (record.status === 'ANALYZING') throw fail('ANALYSIS_IN_PROGRESS', 'An analysis is already running', 409);
+  if (record.status === 'ANALYZED') throw fail('ALREADY_ANALYZED', 'Use the existing analysis rather than duplicate suggestions', 409);
   const encounter = await prisma.encounter.findUnique({ where: { id: record.encounterId } });
   if (!encounter || !['OPEN', 'CODING_IN_PROGRESS'].includes(encounter.status))
     throw fail('ENCOUNTER_LOCKED', 'Encounter does not accept new coding analyses', 409);
@@ -22,7 +23,7 @@ async function run(recordId, user, ip) {
   if (text !== null && (text.length > 40000 || !text.trim())) throw fail('INVALID_CLINICAL_TEXT', 'Record must contain 1 to 40000 text characters');
   // Claim ownership before the network request to prevent parallel analyses.
   const claimed = await prisma.medicalRecord.updateMany({
-    where: { id: recordId, status: { in: ['UPLOADED', 'ANALYZED', 'FAILED'] } },
+    where: { id: recordId, encounterId: record.encounterId, status: { in: ['UPLOADED', 'FAILED'] } },
     data: { status: 'ANALYZING' },
   });
   if (claimed.count !== 1) throw fail('ANALYSIS_IN_PROGRESS', 'An analysis is already running', 409);
@@ -39,16 +40,18 @@ async function run(recordId, user, ip) {
     // Validate every suggested code against the official code library stored in this database.
     // Never insert hallucinated codes or unknown modifiers as valid coding suggestions.
     const approved = [];
-    for (const [type, modelName, field] of [
+    const seen = new Set();
+    for (const [type, lookup, field] of [
       ['ICD10', 'icd10Code', 'icd10'],
       ['CPT', 'cptCode', 'cpt'],
       ['HCPCS', 'hcpcsCode', 'hcpcs'],
     ]) {
-      const modelKey = type === 'ICD10' ? 'icd10Code' : type === 'CPT' ? 'cptCode' : 'hcpcsCode';
-      const lookup = type === 'ICD10' ? 'icd10Code' : type === 'CPT' ? 'cptCode' : 'hcpcsCode';
+      const modelKey = lookup;
       for (const candidate of output[field]) {
         const exists = await prisma[lookup].findUnique({ where: { code: candidate.code } });
-        if (!exists || (text !== null && !text.includes(candidate.supportingText))) continue;
+        const key = JSON.stringify([type, candidate.code, candidate.units, [...new Set(candidate.modifiers || [])].sort()]);
+        if (!exists || seen.has(key) || (text !== null && !text.includes(candidate.supportingText))) continue;
+        seen.add(key);
         const modifierCodes = [];
         if (type !== 'ICD10') {
           for (const modifier of candidate.modifiers || []) {
@@ -63,6 +66,12 @@ async function run(recordId, user, ip) {
       }
     }
     const saved = await prisma.$transaction(async tx => {
+      const current = await tx.encounter.findUnique({ where: { id: record.encounterId } });
+      if (current?.status === 'OPEN') {
+        await EncounterService.startCoding(record.encounterId, { userId: user.id, role: user.role, ipAddress: ip }, { tx });
+      } else if (current?.status !== 'CODING_IN_PROGRESS') {
+        throw fail('ENCOUNTER_LOCKED', 'Encounter no longer accepts coding analyses', 409);
+      }
       const updated = await tx.aiAnalysis.update({
         where: { id: analysis.id },
         data: {
@@ -72,7 +81,6 @@ async function run(recordId, user, ip) {
         include: { codingSuggestions: { include: suggestionInclude } },
       });
       await tx.medicalRecord.update({ where: { id: recordId }, data: { status: 'ANALYZED' } });
-      await tx.encounter.updateMany({ where: { id: record.encounterId, status: 'OPEN' }, data: { status: 'CODING_IN_PROGRESS' } });
       await audit(tx, user, AUDIT_ACTIONS.AI_ANALYSIS_COMPLETED, AUDIT_ENTITIES.AI_ANALYSIS, analysis.id, ip);
       return updated;
     });
@@ -100,8 +108,10 @@ async function listAnalyses(recordId) {
 async function listSuggestions(query = {}) {
   const where = {
     ...(query.analysisId && { analysisId: Number(query.analysisId) }),
-    ...(query.recordId && { analysis: { recordId: Number(query.recordId) } }),
-    ...(query.encounterId && { analysis: { record: { encounterId: Number(query.encounterId) } } }),
+    ...((query.recordId || query.encounterId) && { analysis: {
+      ...(query.recordId && { recordId: Number(query.recordId) }),
+      ...(query.encounterId && { record: { encounterId: Number(query.encounterId) } }),
+    } }),
     ...(query.reviewStatus && { reviewStatus: query.reviewStatus }),
     ...(query.codeType && { codeType: query.codeType }),
   };
@@ -131,6 +141,9 @@ async function review(id, body, user, ip) {
     }
     const conditional = await tx.codingSuggestion.updateMany({ where: { id, reviewStatus: 'SUGGESTED' }, data });
     if (conditional.count !== 1) throw fail('SUGGESTION_ALREADY_REVIEWED', 'Suggestion was reviewed concurrently', 409);
+    if (body.status === 'EDITED') {
+      await tx.suggestionModifier.updateMany({ where: { suggestionId: id }, data: { reviewStatus: 'REJECTED' } });
+    }
     const action = {
       ACCEPTED: AUDIT_ACTIONS.CODING_SUGGESTION_ACCEPTED,
       REJECTED: AUDIT_ACTIONS.CODING_SUGGESTION_REJECTED,
@@ -146,6 +159,7 @@ async function reviewModifier(suggestionId, modifierCode, status, user, ip) {
       where: { id: suggestionId }, include: { analysis: { include: { record: true } } },
     });
     if (!suggestion) throw fail('SUGGESTION_NOT_FOUND', 'Coding suggestion not found', 404);
+    if (['REJECTED', 'EDITED'].includes(suggestion.reviewStatus)) throw fail('MODIFIER_NOT_REVIEWABLE', 'Parent suggestion was rejected or edited', 409);
     const encounter = await tx.encounter.findUnique({ where: { id: suggestion.analysis.record.encounterId } });
     if (encounter.status !== 'CODING_IN_PROGRESS') throw fail('ENCOUNTER_LOCKED', 'Encounter is not in coding review', 409);
     const modified = await tx.suggestionModifier.updateMany({

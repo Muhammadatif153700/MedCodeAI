@@ -42,3 +42,65 @@ KAN-26 ICD-10-CM, KAN-27 CPT/HCPCS, KAN-28 modifier hints, KAN-29 suggestion man
 KAN-30 reviewer approval, KAN-31 error handling.
 
 All 11 tickets remain subject to end-to-end verification; do not mark as Done solely because code was pushed.
+## Refinement and verification (2026-12-18)
+
+Scope: only KAN-21–31; existing schema, auth/RBAC, audit, encounter lifecycle,
+payer and claim modules are reused. A successful analysis may not be rerun to
+create duplicate suggestions; failed runs remain retryable. Combined filters
+are preserved, stale modifiers are rejected on code edit, and record
+reassignment/deletion use status-guarded updates.
+
+### Reproducible local database verification
+A disposable loopback PostgreSQL instance named `medcodeai_kan5_test` (not Neon
+or production) was created. Both existing migrations applied; the HTTP smoke
+script passed 13 checks with actual Prisma persistence and a simulated LLM
+transport, covering upload, download, reassignment, delete, search, RBAC,
+clinical extraction, three code families, modifier review, retries and audit.
+No teammate database guard was modified. To rerun, create an empty local
+PostgreSQL database with that name, set DATABASE_URL and DIRECT_URL to it,
+NODE_ENV=test, a test JWT_SECRET of at least 32 characters, and run:
+```
+cd backend
+npm ci
+npm run prisma:generate
+npm run prisma:migrate:deploy
+node scripts/kan5-db-smoke.js
+npm test
+```
+The script refuses non-loopback or differently named databases, generates
+synthetic users/patient/encounters and cleans up its records and files.
+The database is for disposable tests only; reference codes and roles may
+remain in it. Do not use real patient data.
+
+### Dataset and model checks
+`backend/data/kan5/cases.jsonl` contains 24 synthetic training cases and 20
+held-out test cases, including uncertain outpatient diagnoses, procedures not
+performed, laterality, and prompt injection. Labels are preliminary,
+author-created, not certified-coder-reviewed. Some notes intentionally contain
+only a procedure; the set is not representative clinical ground truth.
+`policies.json` is a source-linked, paraphrased research manifest: FY2027
+ICD-10-CM, CMS Medicare PTP, Medicaid NCCI/MUE, quarterly HCPCS, UHC and Aetna.
+It does not contain full edit tables or licensed CPT descriptors. Payer
+adjudication and effective-date reference imports remain with KAN-6 owners.
+The coding prompt incorporates conservative guidance, but never decides
+coverage, NCCI bypass or reimbursement.
+
+```
+node scripts/kan5-dataset.js verify
+node scripts/kan5-dataset.js export /path/to/new/train.jsonl
+# Only when authorized credentials and provider credits are available:
+node scripts/kan5-dataset.js evaluate
+```
+Evaluate the baseline before training, then use the provider's supported
+supervised fine-tuning workflow with the exported training JSONL only. Once
+the fine-tuned model is available, set MEDCODE_LLM_MODEL to its model ID and
+repeat the same evaluation. Never train on the held-out cases. Save the results
+with the model ID, dataset revision, and metric. The strict case-level metric
+matches all code types, codes, units and modifiers, including no-code cases,
+and checks exact supporting text. Extra, missing and failed cases count as
+incorrect; >80% means at least 17 of 20, zero transport errors. It measures
+raw model suggestions, not clinical extraction accuracy, production
+performance, or claim acceptance. A larger independently reviewed holdout
+is needed before any clinical deployment. This run had no provider key:
+live evaluation stopped with LLM_NOT_CONFIGURED; no fine-tuning job or
+accuracy was obtained. Live PDF support also remains unverified.

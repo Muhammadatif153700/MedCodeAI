@@ -22,11 +22,12 @@ jest.mock('../src/modules/records/records.service', () => ({
   find: jest.fn(), download: jest.fn(),
 }));
 jest.mock('../src/modules/coding/llm.service', () => ({ analyze: jest.fn(), analyzePdf: jest.fn() }));
+jest.mock('../src/modules/encounters/encounter.service', () => ({startCoding: jest.fn().mockResolvedValue({})}));
 const records = require('../src/modules/records/records.service');
 const llm = require('../src/modules/coding/llm.service');
 const coding = require('../src/modules/coding/coding.service');
 const { AuditService } = require('../src/modules/audit');
-const actor = { id: 7 };
+const actor = { id: 7, role: 'CODER' };
 const note = 'Patient diagnosed with hypertension. Office visit documented.';
 const record = { id:1, encounterId:3, fileType:'text/plain', status:'UPLOADED', filePath:'/private/test.txt' };
 function setup() {
@@ -73,6 +74,16 @@ describe('KAN-5 AI processing and review service',()=>{
   test('refuses analysis while another analysis is in progress',async()=>{
     records.find.mockResolvedValue({...record,status:'ANALYZING'});
     await expect(coding.run(1,actor,null)).rejects.toMatchObject({code:'ANALYSIS_IN_PROGRESS',statusCode:409});
+  });
+  test('refuses successful duplicate analysis',async()=>{
+    records.find.mockResolvedValue({...record,status:'ANALYZED'});
+    await expect(coding.run(1,actor,null)).rejects.toMatchObject({code:'ALREADY_ANALYZED'});
+    expect(llm.analyze).not.toHaveBeenCalled();
+  });
+  test('keeps record and encounter suggestion filters together',async()=>{
+    mockPrisma.$transaction.mockResolvedValueOnce([[],0]);
+    await coding.listSuggestions({recordId:1,encounterId:3});
+    expect(mockPrisma.codingSuggestion.findMany).toHaveBeenCalledWith(expect.objectContaining({where:{analysis:{recordId:1,record:{encounterId:3}}}}));
   });
   test('routes PDF records through the multimodal provider',async()=>{
     records.find.mockResolvedValue({...record,fileType:'application/pdf'});

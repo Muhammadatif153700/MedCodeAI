@@ -55,6 +55,8 @@ async function upload(body, user, ip) {
   await fs.writeFile(filePath, bytes, { flag: 'wx', mode: 0o600 });
   try {
     const record = await prisma.$transaction(async tx => {
+      const current = await tx.encounter.findUnique({ where: { id: body.encounterId } });
+      if (!current || !['OPEN', 'CODING_IN_PROGRESS'].includes(current.status)) throw fail('ENCOUNTER_LOCKED', 'Encounter no longer accepts records', 409);
       const created = await tx.medicalRecord.create({ data: {
         encounterId: body.encounterId, uploadedBy: user.id, filePath, fileType: body.mimeType,
       } });
@@ -80,7 +82,7 @@ async function list(query = {}) {
     }}),
   };
   const [items, total] = await prisma.$transaction([
-    prisma.medicalRecord.findMany({ where, orderBy: { createdAt: 'desc' }, skip: (page - 1) * limit, take: limit }),
+    prisma.medicalRecord.findMany({ where, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], skip: (page - 1) * limit, take: limit }),
     prisma.medicalRecord.count({ where }),
   ]);
   return { items: items.map(safeRecord), meta: { page, limit, total, totalPages: Math.ceil(total / limit) } };
@@ -99,19 +101,22 @@ async function update(id, body, user, ip) {
       if (!encounter) throw fail('ENCOUNTER_NOT_FOUND', 'Encounter not found', 404);
       if (encounter.status !== 'OPEN') throw fail('ENCOUNTER_LOCKED', 'Target encounter is not open', 409);
     }
-    const result = await tx.medicalRecord.update({ where: { id }, data: body });
+    const changed = await tx.medicalRecord.updateMany({ where: { id, status: 'UPLOADED', encounterId: existing.encounterId }, data: body });
+    if (changed.count !== 1) throw fail('RECORD_LOCKED', 'Record changed concurrently', 409);
+    const result = await find(id, tx);
     await audit(tx, user, AUDIT_ACTIONS.RECORD_UPDATED, id, ip);
     return result;
   }));
 }
 async function remove(id, user, ip) {
-  const existing = await find(id);
-  if (existing.status !== 'UPLOADED' && existing.status !== 'FAILED') throw fail('RECORD_LOCKED', 'Cannot delete a processed or analyzing record', 409);
-  const analyses = await prisma.aiAnalysis.count({ where: { recordId: id } });
-  if (analyses > 0) throw fail('RECORD_HAS_ANALYSES', 'Cannot delete a record with saved analysis history', 409);
-  await prisma.$transaction(async tx => {
-    await tx.medicalRecord.delete({ where: { id } });
+  const existing = await prisma.$transaction(async tx => {
+    const record = await find(id, tx);
+    if (!['UPLOADED', 'FAILED'].includes(record.status)) throw fail('RECORD_LOCKED', 'Cannot delete a processed or analyzing record', 409);
+    if (await tx.aiAnalysis.count({ where: { recordId: id } })) throw fail('RECORD_HAS_ANALYSES', 'Cannot delete a record with saved analysis history', 409);
+    const deleted = await tx.medicalRecord.deleteMany({ where: { id, status: record.status, aiAnalyses: { none: {} } } });
+    if (deleted.count !== 1) throw fail('RECORD_LOCKED', 'Record changed concurrently', 409);
     await audit(tx, user, AUDIT_ACTIONS.RECORD_DELETED, id, ip);
+    return record;
   });
   await fs.unlink(checkedPath(existing.filePath)).catch(() => {});
   return true;
