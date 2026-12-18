@@ -155,3 +155,15 @@ zero; strict validation and the existing exact-match evaluation are unchanged.
 Re-run on the same cases to measure the transport change. This is a development
 retest, not an independent post-tuning clinical validation. No post-change live
 accuracy is claimed until the user runs it.
+
+### Follow-up baseline and Colab fine-tuning pilot
+After the structured JSON update, the user's Qwen2.5 3B Ollama run returned
+20/20 valid responses but only 1/20 exact matches (5%). This confirms output
+shape improved, not coding accuracy. Do not repeat the same unchanged run.
+Open `backend/notebooks/kan5_qlora.ipynb` in Colab, select T4 GPU and run all
+cells; it fine-tunes the Qwen2.5 3B Instruct base using QLoRA, saves the adapter
+and measures matching baseline and tuned Hugging Face inference. Training only
+uses the 24 training records. The held-out cases are not used in gradient
+updates; they are a development benchmark, not independent clinical validation.
+The notebook is syntax-checked but GPU execution and accuracy are unverified.
+The exported PEFT adapter is not yet a verified Ollama deployment artifact.
