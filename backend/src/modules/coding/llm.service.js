@@ -76,6 +76,14 @@ function llmConfig() {
   return { provider, key, endpoint: url.href, model };
 }
 
+// Only enable provider-specific options on the exact Groq API origin.
+function isGroq(config) {
+  return config.provider === 'openai' && new URL(config.endpoint).origin === 'https://api.groq.com';
+}
+const groqStrictModels = new Set(['openai/gpt-oss-120b', 'openai/gpt-oss-20b']);
+const groqSchema = JSON.parse(JSON.stringify(localSchema, (key, value) =>
+  ['minLength', 'maxLength', 'maxItems', 'minimum', 'maximum'].includes(key) ? undefined : value));
+
 function createRequest(config, messages) {
   const headers = { 'content-type': 'application/json' };
   if (config.provider === 'gemini') {
@@ -98,7 +106,10 @@ function createRequest(config, messages) {
     } };
   }
   headers.authorization = 'Bearer ' + config.key;
-  return { headers, body: { model: config.model, temperature: 0, response_format: { type: 'json_object' }, messages } };
+  const response_format = isGroq(config) && groqStrictModels.has(config.model)
+    ? { type: 'json_schema', json_schema: { name: 'medical_coding', strict: true, schema: groqSchema } }
+    : { type: 'json_object' };
+  return { headers, body: { model: config.model, temperature: 0, response_format, messages } };
 }
 
 async function callProvider(messages, config) {
@@ -114,7 +125,11 @@ async function callProvider(messages, config) {
     }
     if (response.status === 429) throw new ApiError(429, 'LLM_RATE_LIMITED', 'Provider quota reached; wait before retrying');
     if (response.status === 503) throw new ApiError(503, 'LLM_UNAVAILABLE', 'AI coding service is temporarily unavailable');
-    if (!response.ok) throw new ApiError(502, 'LLM_UPSTREAM_ERROR', 'AI coding provider returned an error');
+    if (!response.ok) {
+      const error = new ApiError(502, 'LLM_UPSTREAM_ERROR', 'AI coding provider returned an error');
+      error.upstreamStatus = response.status;
+      throw error;
+    }
     try {
       const data = await response.json();
       const content = config.provider === 'gemini'
@@ -170,4 +185,4 @@ async function analyzePdf(bytes) {
     ]},
   ], config);
 }
-module.exports = { analyze, analyzePdf, resultSchema, llmConfig, SYSTEM_PROMPT };
+module.exports = { analyze, analyzePdf, resultSchema, llmConfig, isGroq, SYSTEM_PROMPT };

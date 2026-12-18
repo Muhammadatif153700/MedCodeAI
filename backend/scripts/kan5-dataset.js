@@ -1,6 +1,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
-const { SYSTEM_PROMPT, resultSchema, analyze, llmConfig } = require('../src/modules/coding/llm.service');
+const { SYSTEM_PROMPT, resultSchema, analyze, llmConfig, isGroq } = require('../src/modules/coding/llm.service');
 const cases = fs.readFileSync(path.join(__dirname, '../data/kan5/cases.jsonl'), 'utf8').trim().split('\n').map(JSON.parse);
 const kinds = ['icd10', 'cpt', 'hcpcs'];
 function verify() {
@@ -21,6 +21,17 @@ function score(expected, actual, note) {
   return JSON.stringify(keys(expected)) === JSON.stringify(keys(actual)) &&
     kinds.every(kind => actual[kind].every(item => note.includes(item.supportingText)));
 }
+function evaluationDelay(config, value = process.env.MEDCODE_EVAL_DELAY_MS) {
+  const delay = value === undefined ? (isGroq(config) ? 30000 : 0) : Number(value);
+  if (!Number.isSafeInteger(delay) || delay < 0 || delay > 300000) throw Error('Invalid MEDCODE_EVAL_DELAY_MS (0–300000)');
+  return delay;
+}
+function stopReason(error) {
+  if (error.code === 'LLM_RATE_LIMITED') return 'provider quota reached';
+  if (['LLM_NOT_CONFIGURED','LLM_CONFIGURATION_ERROR'].includes(error.code) ||
+      [400,401,403,404].includes(error.upstreamStatus)) return 'provider configuration or request rejected';
+  return null;
+}
 async function main() {
   require('dotenv').config({ path: path.join(__dirname, '../.env'), quiet: true });
   verify();
@@ -34,21 +45,26 @@ async function main() {
     console.log('Exported '+train.length+' synthetic training examples; held-out test data excluded.'); return;
   }
   if (mode !== 'evaluate') throw Error('Use verify, export, or evaluate');
-  const {model} = llmConfig();
-  let correct=0, errors=0;
+  const config = llmConfig(), {model} = config;
+  const delay = evaluationDelay(config);
+  let correct=0, errors=0, evaluated=0;
   for (const row of test) {
+    if (evaluated && delay) await new Promise(resolve => setTimeout(resolve, delay));
     try {
       const {output}=await analyze(row.note, { allowFallback: false });
       const match=score(row.expected,output,row.note);
       if (match) correct++;
       console.log(JSON.stringify({id:row.id,match}));
+      evaluated++;
     } catch (error) {
-      errors++;
-      console.log(JSON.stringify({id:row.id,match:false,error:error.code || 'REQUEST_FAILED'}));
-      if (error.code === 'LLM_RATE_LIMITED') {
-        console.log(JSON.stringify({model, status:'incomplete', reason:'provider quota reached', correct, total:test.length, evaluated:test.indexOf(row)+1}));
+      console.log(JSON.stringify({id:row.id,match:false,error:error.code || 'REQUEST_FAILED',upstreamStatus:error.upstreamStatus}));
+      const reason = stopReason(error);
+      if (reason) {
+        console.log(JSON.stringify({model, status:'incomplete', reason, correct, total:test.length, evaluated, errors, blockedCase:row.id}));
         process.exitCode=1; return;
       }
+      evaluated++;
+      errors++;
     }
   }
   const accuracy=correct/test.length;
@@ -56,4 +72,4 @@ async function main() {
   if (accuracy<=0.8 || errors) process.exitCode=1;
 }
 if(require.main===module) main().catch(error=>{console.error(error.code || error.message);process.exitCode=1;});
-module.exports={verify,score,cases};
+module.exports={verify,score,cases,evaluationDelay,stopReason};

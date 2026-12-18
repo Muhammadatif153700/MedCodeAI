@@ -65,3 +65,25 @@ describe('KAN-24/25 external LLM transport contract',()=>{
     expect(global.fetch).not.toHaveBeenCalled();
   });
 });
+
+test('Groq GPT-OSS uses strict schema without changing other providers', async()=>{
+  process.env.MEDCODE_LLM_URL='https://api.groq.com/openai/v1/chat/completions';
+  process.env.MEDCODE_LLM_MODEL='openai/gpt-oss-120b';
+  try {
+    await analyze('Synthetic note');
+    const body=JSON.parse(global.fetch.mock.calls[0][1].body);
+    const format=body.response_format;
+    expect(format).toMatchObject({type:'json_schema',json_schema:{strict:true}});
+    const schema=format.json_schema.schema;
+    expect(schema.required).toEqual(['clinical','icd10','cpt','hcpcs']);
+    expect(schema.additionalProperties).toBe(false);
+    expect(schema.properties.icd10.items.required).not.toContain('modifiers');
+    expect(schema.properties.cpt.items.required).toContain('modifiers');
+    global.fetch.mockResolvedValueOnce({ok:true,json:async()=>({choices:[{message:{content:'{}'}}]})});
+    await expect(analyze('Synthetic note')).rejects.toMatchObject({code:'LLM_INVALID_RESPONSE'});
+  } finally { delete process.env.MEDCODE_LLM_URL; }
+});
+test('upstream access failure exposes only safe HTTP status for evaluator', async()=>{
+  global.fetch.mockResolvedValueOnce({ok:false,status:403});
+  await expect(analyze('Synthetic note')).rejects.toMatchObject({code:'LLM_UPSTREAM_ERROR',upstreamStatus:403});
+});

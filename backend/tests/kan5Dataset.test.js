@@ -15,3 +15,15 @@ test('evaluation penalizes missing, extra, unsupported and wrong-modifier sugges
   const evidence=structuredClone(row.expected);evidence.cpt[0].supportingText='not documented';
   expect(score(row.expected,evidence,row.note)).toBe(false);
 });
+
+test('Groq evaluation defaults to paced calls and stops on permanent upstream rejection',()=>{
+  const {evaluationDelay,stopReason}=require('../scripts/kan5-dataset');
+  const config={provider:'openai',endpoint:'https://api.groq.com/openai/v1/chat/completions'};
+  expect(evaluationDelay(config)).toBe(30000);
+  expect(evaluationDelay(config,'15000')).toBe(15000);
+  expect(()=>evaluationDelay(config,'-1')).toThrow();
+  expect(evaluationDelay({provider:'ollama'})).toBe(0);
+  expect(stopReason({code:'LLM_RATE_LIMITED'})).toBe('provider quota reached');
+  expect(stopReason({code:'LLM_UPSTREAM_ERROR',upstreamStatus:403})).toBe('provider configuration or request rejected');
+  expect(stopReason({code:'LLM_INVALID_RESPONSE'})).toBeNull();
+});
