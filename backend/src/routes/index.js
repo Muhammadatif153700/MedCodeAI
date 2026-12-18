@@ -15,6 +15,8 @@ const { providerRoutes } = require('../modules/providers');
 const { encounterRoutes } = require('../modules/encounters');
 const payersRoutes = require('../modules/payers/payers.routes');
 const validationRoutes = require('../modules/validation/validation.routes');
+const recordRoutes = require('../modules/records/records.routes');
+const codingRoutes = require('../modules/coding/coding.routes');
 
 const router = express.Router();
 
@@ -92,5 +94,9 @@ router.use('/encounters', encounterRoutes);
  */
 router.use('/payers', payersRoutes);
 router.use('/validation', validationRoutes);
+
+/** Medical Records & AI Coding routes (KAN-5) */
+router.use('/records', recordRoutes);
+router.use('/coding', codingRoutes);
 
 module.exports = router;
