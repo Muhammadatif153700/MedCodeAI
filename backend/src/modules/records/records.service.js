@@ -72,6 +72,7 @@ async function list(query = {}) {
   const page = Number(query.page) || 1, limit = Number(query.limit) || 20;
   const where = {
     ...(query.encounterId && { encounterId: Number(query.encounterId) }),
+    ...(query.patientId && { encounter: { patientId: Number(query.patientId) } }),
     ...(query.status && { status: query.status }),
     ...((query.from || query.to) && { createdAt: {
       ...(query.from && { gte: new Date(query.from) }),
@@ -105,7 +106,9 @@ async function update(id, body, user, ip) {
 }
 async function remove(id, user, ip) {
   const existing = await find(id);
-  if (existing.status === 'ANALYZING') throw fail('RECORD_LOCKED', 'Cannot delete record during analysis', 409);
+  if (existing.status !== 'UPLOADED' && existing.status !== 'FAILED') throw fail('RECORD_LOCKED', 'Cannot delete a processed or analyzing record', 409);
+  const analyses = await prisma.aiAnalysis.count({ where: { recordId: id } });
+  if (analyses > 0) throw fail('RECORD_HAS_ANALYSES', 'Cannot delete a record with saved analysis history', 409);
   await prisma.$transaction(async tx => {
     await tx.medicalRecord.delete({ where: { id } });
     await audit(tx, user, AUDIT_ACTIONS.RECORD_DELETED, id, ip);
