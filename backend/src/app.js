@@ -55,6 +55,9 @@ const apiLimiter = rateLimit({
 
 app.use('/api', apiLimiter);
 
+// Medical record uploads use base64 JSON: permit up to 10 MiB of binary plus encoding overhead.
+// Keep the tighter 1 MiB parser limit for every other API endpoint.
+app.post('/api/v1/records', express.json({ limit: '15mb' }));
 app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 
