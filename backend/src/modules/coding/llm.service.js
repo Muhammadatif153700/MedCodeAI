@@ -36,7 +36,21 @@ const SYSTEM_PROMPT = [
   'If uncertain, return an empty array. A certified human reviewer must approve suggestions.',
 ].join(' ');
 
-const LOCAL_ENDPOINT = 'http://127.0.0.1:11434/v1/chat/completions';
+// Ollama native JSON-schema decoding. Retain the original Zod validator and scoring.
+const obj = properties => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false });
+const str = (maxLength, minLength = 0) => ({ type: 'string', minLength, maxLength });
+const arr = (items, maxItems) => ({ type: 'array', items, maxItems });
+const baseCode = {
+  code: str(20, 1), description: str(500, 1), supportingText: str(2000, 1),
+  reason: str(1000, 1), units: { type: 'integer', minimum: 1, maximum: 100 },
+};
+const procedureCode = obj({ ...baseCode, modifiers: arr(str(10, 1), 4) });
+const localSchema = obj({
+  clinical: obj({ diagnoses: arr({type:'string'},30), procedures: arr({type:'string'},30),
+    medications: arr({type:'string'},30), summary: str(4000) }),
+  icd10: arr(obj(baseCode),30), cpt: arr(procedureCode,30), hcpcs: arr(procedureCode,30),
+});
+const LOCAL_ENDPOINT = 'http://127.0.0.1:11434/api/chat';
 
 function llmConfig() {
   const provider = process.env.MEDCODE_LLM_PROVIDER || 'openai';
@@ -75,7 +89,15 @@ function createRequest(config, messages) {
       contents: [{ role: 'user', parts }],
       generationConfig: { temperature: 0, responseMimeType: 'application/json', maxOutputTokens: 4096 } } };
   }
-  if (config.provider !== 'ollama') headers.authorization = 'Bearer ' + config.key;
+  if (config.provider === 'ollama') {
+    return { headers, body: {
+      model: config.model, stream: false, format: localSchema,
+      options: { temperature: 0 },
+      messages: [{ ...messages[0], content: messages[0].content +
+        ' Follow this JSON schema exactly; use [] where no supported codes exist. ' + JSON.stringify(localSchema) }, ...messages.slice(1)]
+    } };
+  }
+  headers.authorization = 'Bearer ' + config.key;
   return { headers, body: { model: config.model, temperature: 0, response_format: { type: 'json_object' }, messages } };
 }
 
@@ -97,7 +119,7 @@ async function callProvider(messages, config) {
       const data = await response.json();
       const content = config.provider === 'gemini'
         ? data.candidates[0].content.parts.filter(part => !part.thought && typeof part.text === 'string').map(part => part.text).join('')
-        : data.choices[0].message.content;
+        : config.provider === 'ollama' ? data.message.content : data.choices[0].message.content;
       const parsed = resultSchema.safeParse(JSON.parse(content));
       if (!parsed.success) throw new Error('Invalid AI payload');
       return { model: config.model, output: parsed.data };

@@ -145,3 +145,13 @@ If provider quota is reached, the evaluation stops and reports incomplete
 instead of claiming a score. Fine-tuning requires a separate open-weight
 model training run (e.g. Colab with available GPU), not the Gemini free API.
 Do not assume the 3B model exceeds 80%; benchmark it on the same holdout.
+
+### Local baseline and JSON-schema transport
+User-run Qwen2.5 3B baseline on 20 held-out cases: 2 exact matches (10%),
+14 response-schema failures, four other mismatches. This is a real reported
+baseline, not a clinical validation. The local client now uses native Ollama
+/api/chat with a constrained JSON schema, nonstreaming output, and temperature
+zero; strict validation and the existing exact-match evaluation are unchanged.
+Re-run on the same cases to measure the transport change. This is a development
+retest, not an independent post-tuning clinical validation. No post-change live
+accuracy is claimed until the user runs it.
