@@ -99,6 +99,21 @@ const CODING_GUIDANCE = [
 const groqSchema = JSON.parse(JSON.stringify(localSchema, (key, value) =>
   ['minLength', 'maxLength', 'maxItems', 'minimum', 'maximum'].includes(key) ? undefined : value));
 
+// Ground evidence by constraining the decoder to source excerpts, never reference labels.
+// Keep all original punctuation/case and the full sentence context. For long or PDF
+// inputs, retain the normal evidence schema rather than truncate source coverage.
+function sourceEvidenceSchema(text) {
+  if (typeof text !== 'string' || text.length > 8000) return groqSchema;
+  const excerpts = [...new Set(text.split(/(?<=[.!?])\s+|\r?\n+/).map(s => s.trim()).filter(Boolean))];
+  if (!excerpts.length || excerpts.length > 80 || excerpts.some(s => s.length > 2000)) return groqSchema;
+  const schema = structuredClone(groqSchema);
+  for (const kind of ['icd10', 'cpt', 'hcpcs']) {
+    schema.properties[kind].items.properties.supportingText = { type: 'string', enum: excerpts };
+  }
+  return schema;
+}
+
+
 function createRequest(config, messages) {
   const headers = { 'content-type': 'application/json' };
   if (config.provider === 'gemini') {
@@ -122,10 +137,10 @@ function createRequest(config, messages) {
   }
   headers.authorization = 'Bearer ' + config.key;
   const response_format = isGroq(config) && groqStrictModels.has(config.model)
-    ? { type: 'json_schema', json_schema: { name: 'medical_coding', strict: true, schema: groqSchema } }
+    ? { type: 'json_schema', json_schema: { name: 'medical_coding', strict: true, schema: sourceEvidenceSchema(messages[1].content) } }
     : { type: 'json_object' };
   const guidedMessages = response_format.type === 'json_schema'
-    ? [{ ...messages[0], content: messages[0].content + ' ' + CODING_GUIDANCE }, ...messages.slice(1)]
+    ? [{ ...messages[0], content: messages[0].content + ' ' + CODING_GUIDANCE + ' If supportingText has enumerated source excerpts, select the one that directly supports the code, units and applicable modifiers. Do not choose an unrelated excerpt; omit a suggestion when no excerpt supports it.' }, ...messages.slice(1)]
     : messages;
   return { headers, body: { model: config.model, temperature: 0, response_format, messages: guidedMessages } };
 }
@@ -203,4 +218,4 @@ async function analyzePdf(bytes) {
     ]},
   ], config);
 }
-module.exports = { analyze, analyzePdf, resultSchema, llmConfig, isGroq, SYSTEM_PROMPT };
+module.exports = { analyze, analyzePdf, resultSchema, llmConfig, isGroq, SYSTEM_PROMPT, sourceEvidenceSchema };

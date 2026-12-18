@@ -47,13 +47,14 @@ async function main() {
   if (mode !== 'evaluate') throw Error('Use verify, export, or evaluate');
   const config = llmConfig(), {model} = config;
   const delay = evaluationDelay(config);
-  let correct=0, errors=0, evaluated=0;
+  let correct=0, codesCorrect=0, errors=0, evaluated=0;
   for (const row of test) {
     if (evaluated && delay) await new Promise(resolve => setTimeout(resolve, delay));
     try {
       const {output}=await analyze(row.note, { allowFallback: false });
       const match=score(row.expected,output,row.note);
       if (match) correct++;
+      if (JSON.stringify(keys(row.expected)) === JSON.stringify(keys(output))) codesCorrect++;
       const details = !match && process.argv.includes('--details')
         ? { expected: keys(row.expected).map(key => JSON.parse(key)), predicted: keys(output).map(key => JSON.parse(key)),
             unsupportedEvidence: kinds.flatMap(kind => output[kind].filter(item => !row.note.includes(item.supportingText)).map(item => ({kind,code:item.code}))) }
@@ -64,7 +65,7 @@ async function main() {
       console.log(JSON.stringify({id:row.id,match:false,error:error.code || 'REQUEST_FAILED',upstreamStatus:error.upstreamStatus}));
       const reason = stopReason(error);
       if (reason) {
-        console.log(JSON.stringify({model, status:'incomplete', reason, correct, total:test.length, evaluated, errors, blockedCase:row.id}));
+        console.log(JSON.stringify({model, status:'incomplete', reason, correct, codesCorrect, total:test.length, evaluated, errors, blockedCase:row.id}));
         process.exitCode=1; return;
       }
       evaluated++;
@@ -72,7 +73,7 @@ async function main() {
     }
   }
   const accuracy=correct/test.length;
-  console.log(JSON.stringify({model,metric:'case-exact code/type/units/modifiers + verbatim evidence',correct,total:test.length,errors,accuracy,passed:accuracy>0.8 && errors===0}));
+  console.log(JSON.stringify({model,metric:'case-exact code/type/units/modifiers + verbatim evidence',correct,codesCorrect,codeAccuracy:codesCorrect/test.length,total:test.length,errors,accuracy,passed:accuracy>0.8 && errors===0}));
   if (accuracy<=0.8 || errors) process.exitCode=1;
 }
 if(require.main===module) main().catch(error=>{console.error(error.code || error.message);process.exitCode=1;});

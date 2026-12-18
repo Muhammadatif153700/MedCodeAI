@@ -82,6 +82,7 @@ test('Groq GPT-OSS uses strict schema without changing other providers', async()
     expect(schema.additionalProperties).toBe(false);
     expect(schema.properties.icd10.items.required).not.toContain('modifiers');
     expect(schema.properties.cpt.items.required).toContain('modifiers');
+    expect(schema.properties.cpt.items.properties.supportingText.enum).toEqual(['Synthetic note']);
     global.fetch.mockResolvedValueOnce({ok:true,json:async()=>({choices:[{message:{content:'{}'}}]})});
     await expect(analyze('Synthetic note')).rejects.toMatchObject({code:'LLM_INVALID_RESPONSE'});
   } finally { delete process.env.MEDCODE_LLM_URL; }
@@ -89,4 +90,20 @@ test('Groq GPT-OSS uses strict schema without changing other providers', async()
 test('upstream access failure exposes only safe HTTP status for evaluator', async()=>{
   global.fetch.mockResolvedValueOnce({ok:false,status:403});
   await expect(analyze('Synthetic note')).rejects.toMatchObject({code:'LLM_UPSTREAM_ERROR',upstreamStatus:403});
+});
+
+
+test('source grounding offers literal sentence excerpts only, without reference codes',()=>{
+  const {sourceEvidenceSchema}=require('../src/modules/coding/llm.service');
+  const note='Synthetic note. Right-side study performed; no other service.\nFollow-up scheduled.';
+  const schema=sourceEvidenceSchema(note);
+  for (const kind of ['icd10','cpt','hcpcs']) {
+    const evidence=schema.properties[kind].items.properties.supportingText;
+    expect(evidence.enum).toEqual(['Synthetic note.','Right-side study performed; no other service.','Follow-up scheduled.']);
+    expect(evidence.enum.every(s=>note.includes(s))).toBe(true);
+  }
+  // No source text from one request leaks to another request.
+  expect(sourceEvidenceSchema('Another note.').properties.cpt.items.properties.supportingText.enum).toEqual(['Another note.']);
+  expect(sourceEvidenceSchema('x'.repeat(8001)).properties.cpt.items.properties.supportingText).not.toHaveProperty('enum');
+  expect(sourceEvidenceSchema([{type:'file'}]).properties.cpt.items.properties.supportingText).not.toHaveProperty('enum');
 });
