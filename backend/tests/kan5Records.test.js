@@ -1,0 +1,94 @@
+const mockFs = {
+  mkdir: jest.fn(), writeFile: jest.fn(), unlink: jest.fn(), readFile: jest.fn(),
+};
+jest.mock('node:fs/promises', () => mockFs);
+const mockPrisma = {
+  encounter: { findUnique: jest.fn() },
+  medicalRecord: {
+    create: jest.fn(), findUnique: jest.fn(), findMany: jest.fn(), count: jest.fn(),
+    update: jest.fn(), delete: jest.fn(),
+  },
+  aiAnalysis: { count: jest.fn() },
+  $transaction: jest.fn(),
+};
+jest.mock('../src/config/prisma', () => ({ prisma: mockPrisma }));
+jest.mock('../src/modules/audit', () => ({
+  AuditService: { log: jest.fn().mockResolvedValue({id:1}) },
+  AUDIT_ACTIONS: {RECORD_UPLOADED:'RECORD_UPLOADED',RECORD_UPDATED:'RECORD_UPDATED',RECORD_DELETED:'RECORD_DELETED'},
+  AUDIT_ENTITIES: {MEDICAL_RECORD:'MEDICAL_RECORD'},
+}));
+const service = require('../src/modules/records/records.service');
+const { AuditService } = require('../src/modules/audit');
+const user = {id:7};
+const content = Buffer.from('Synthetic clinical note only');
+const input = { encounterId:3,fileName:'visit.txt',mimeType:'text/plain',contentBase64:content.toString('base64') };
+const record = {
+  id:9, encounterId:3, uploadedBy:7,filePath:require('node:path').resolve('storage','medical-records','example.txt'),
+  fileType:'text/plain',status:'UPLOADED',createdAt:new Date(),
+};
+beforeEach(()=>{
+  jest.resetAllMocks();
+  mockFs.mkdir.mockResolvedValue(undefined);
+  mockFs.writeFile.mockResolvedValue(undefined);
+  mockFs.unlink.mockResolvedValue(undefined);
+  mockFs.readFile.mockResolvedValue(content);
+  mockPrisma.encounter.findUnique.mockResolvedValue({id:3,status:'OPEN'});
+  mockPrisma.medicalRecord.create.mockResolvedValue(record);
+  mockPrisma.medicalRecord.findUnique.mockResolvedValue(record);
+  mockPrisma.medicalRecord.count.mockResolvedValue(1);
+  mockPrisma.medicalRecord.findMany.mockResolvedValue([record]);
+  mockPrisma.medicalRecord.update.mockResolvedValue(record);
+  mockPrisma.medicalRecord.delete.mockResolvedValue(record);
+  mockPrisma.aiAnalysis.count.mockResolvedValue(0);
+  mockPrisma.$transaction.mockImplementation(async value=>Array.isArray(value)?Promise.all(value):value(mockPrisma));
+  AuditService.log.mockResolvedValue({});
+});
+describe('KAN-5 medical record storage service',()=>{
+  test('rejects invalid base64 before touching filesystem',async()=>{
+    await expect(service.upload({...input,contentBase64:'!!!'},user,null))
+      .rejects.toMatchObject({code:'INVALID_FILE'});
+    expect(mockFs.writeFile).not.toHaveBeenCalled();
+  });
+  test('rejects file extension mismatch',async()=>{
+    await expect(service.upload({...input,fileName:'visit.pdf'},user,null))
+      .rejects.toMatchObject({code:'INVALID_FILE_EXTENSION'});
+  });
+  test('rejects false PDF magic header',async()=>{
+    await expect(service.upload({...input,fileName:'visit.pdf',mimeType:'application/pdf'},user,null))
+      .rejects.toMatchObject({code:'INVALID_FILE'});
+  });
+  test('rejects unknown encounter',async()=>{
+    mockPrisma.encounter.findUnique.mockResolvedValue(null);
+    await expect(service.upload(input,user,null)).rejects.toMatchObject({code:'ENCOUNTER_NOT_FOUND'});
+  });
+  test('accepts valid text upload and strips internal filepath from response',async()=>{
+    const result=await service.upload(input,user,'127.0.0.1');
+    expect(result.id).toBe(9);
+    expect(result.filePath).toBeUndefined();
+    expect(mockFs.writeFile).toHaveBeenCalledWith(expect.stringMatching(/\.txt$/),content,
+      expect.objectContaining({flag:'wx',mode:0o600}));
+    expect(AuditService.log).toHaveBeenCalledWith(expect.objectContaining({action:'RECORD_UPLOADED'}),{tx:mockPrisma});
+  });
+  test('cleans up file if database transaction rejects',async()=>{
+    mockPrisma.$transaction.mockRejectedValueOnce(new Error('Database unavailable'));
+    await expect(service.upload(input,user,null)).rejects.toThrow('Database unavailable');
+    expect(mockFs.unlink).toHaveBeenCalled();
+  });
+  test('returns only metadata and paginated search results',async()=>{
+    expect((await service.get(9)).filePath).toBeUndefined();
+    const {items,meta}=await service.list({page:1,limit:10,encounterId:3});
+    expect(items[0].filePath).toBeUndefined();
+    expect(meta.total).toBe(1);
+    expect(mockPrisma.medicalRecord.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where:{encounterId:3},take:10,skip:0,
+    }));
+  });
+  test('forbids deletion of processed records',async()=>{
+    mockPrisma.medicalRecord.findUnique.mockResolvedValue({...record,status:'ANALYZED'});
+    await expect(service.remove(9,user,null)).rejects.toMatchObject({code:'RECORD_LOCKED'});
+  });
+  test('forbids deletion when analysis history exists',async()=>{
+    mockPrisma.aiAnalysis.count.mockResolvedValue(1);
+    await expect(service.remove(9,user,null)).rejects.toMatchObject({code:'RECORD_HAS_ANALYSES'});
+  });
+});
