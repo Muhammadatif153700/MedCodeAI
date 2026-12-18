@@ -1,4 +1,3 @@
-const fs = require('node:fs/promises');
 const { z } = require('zod');
 const { prisma } = require('../../config/prisma');
 const ApiError = require('../../utils/ApiError');
@@ -20,7 +19,8 @@ async function run(recordId, user, ip) {
     throw fail('ENCOUNTER_LOCKED', 'Encounter does not accept new coding analyses', 409);
   if (record.fileType !== 'text/plain')
     throw fail('TEXT_EXTRACTION_UNSUPPORTED', 'AI analysis currently supports UTF-8 text records; PDF text extraction is not configured', 422);
-  const text = (await fs.readFile(records.checkedPath(record.filePath))).toString('utf8');
+  const { bytes } = await records.download(recordId);
+  const text = bytes.toString('utf8');
   if (text.length > 40000 || !text.trim()) throw fail('INVALID_CLINICAL_TEXT', 'Record must contain 1 to 40000 text characters');
   // Claim ownership before the network request to prevent parallel analyses.
   const claimed = await prisma.medicalRecord.updateMany({
