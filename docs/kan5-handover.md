@@ -167,3 +167,11 @@ uses the 24 training records. The held-out cases are not used in gradient
 updates; they are a development benchmark, not independent clinical validation.
 The notebook is syntax-checked but GPU execution and accuracy are unverified.
 The exported PEFT adapter is not yet a verified Ollama deployment artifact.
+
+Colab run diagnosis (user-uploaded notebook): Tesla T4 and the 24/20 dataset
+loaded successfully. Model loading failed because bitsandbytes 0.45.5 lacked
+the CUDA 13 binary (undefined NF4 quantization symbol). The notebook now pins
+bitsandbytes 0.51.0, tests the GPU NF4 kernel before loading weights, falls
+back to standard FP16 LoRA if unavailable, and uses native AdamW for the small
+adapter. Method is logged in reports. No training or evaluation succeeded in
+the uploaded run; the corrected notebook still requires GPU execution.
