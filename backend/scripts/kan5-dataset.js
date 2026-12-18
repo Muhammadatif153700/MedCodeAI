@@ -22,6 +22,7 @@ function score(expected, actual, note) {
     kinds.every(kind => actual[kind].every(item => note.includes(item.supportingText)));
 }
 async function main() {
+  require('dotenv').config({ path: path.join(__dirname, '../.env'), quiet: true });
   verify();
   const mode = process.argv[2] || 'verify';
   const train = cases.filter(row=>row.split==='train'), test = cases.filter(row=>row.split==='test');
@@ -37,13 +38,17 @@ async function main() {
   let correct=0, errors=0;
   for (const row of test) {
     try {
-      const {output}=await analyze(row.note);
+      const {output}=await analyze(row.note, { allowFallback: false });
       const match=score(row.expected,output,row.note);
       if (match) correct++;
       console.log(JSON.stringify({id:row.id,match}));
     } catch (error) {
       errors++;
       console.log(JSON.stringify({id:row.id,match:false,error:error.code || 'REQUEST_FAILED'}));
+      if (error.code === 'LLM_RATE_LIMITED') {
+        console.log(JSON.stringify({model, status:'incomplete', reason:'provider quota reached', correct, total:test.length, evaluated:test.indexOf(row)+1}));
+        process.exitCode=1; return;
+      }
     }
   }
   const accuracy=correct/test.length;

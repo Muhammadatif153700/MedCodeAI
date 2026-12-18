@@ -104,3 +104,44 @@ performance, or claim acceptance. A larger independently reviewed holdout
 is needed before any clinical deployment. This run had no provider key:
 live evaluation stopped with LLM_NOT_CONFIGURED; no fine-tuning job or
 accuracy was obtained. Live PDF support also remains unverified.
+
+### Free-tier Gemini + optional CPU-only inference
+For Windows with 8 GB RAM and no dedicated GPU, use an eligible free-tier
+Gemini model as primary and optionally Qwen2.5 3B via Ollama for TXT fallback.
+No paid billing is required for eligible free-tier usage or local inference.
+Model quality and CPU throughput are not guaranteed; use synthetic records only.
+Google may use free-tier inputs for product improvement; never send real PHI.
+
+Use the GitHub feature branch, then install dependencies in backend.
+Edit the ignored backend/.env (not .env.example), without sharing API keys:
+```dotenv
+MEDCODE_LLM_PROVIDER=gemini
+MEDCODE_LLM_API_KEY=<your local Gemini API key>
+MEDCODE_LLM_MODEL=<exact free-tier model ID shown in AI Studio>
+# Optional: install Ollama and run ollama pull qwen2.5:3b first
+MEDCODE_LLM_FALLBACK_MODEL=qwen2.5:3b
+```
+The native Gemini REST API supports text and inline PDF. When Gemini responds
+with quota/rate-limit, timeout or service-unavailable, the optional local
+fallback processes TXT, one inference at a time. PDF failures stay retryable;
+the local text-only model cannot accept PDF. This does not rotate credentials,
+increase Google quota or enable billing. For quota limits use AI Studio's
+usage dashboard; do not bypass provider limits. If no local model is available,
+leave the fallback variable empty and retry after provider quota resets.
+
+For local-only mode set MEDCODE_LLM_PROVIDER=ollama,
+MEDCODE_LLM_MODEL=qwen2.5:3b and leave MEDCODE_LLM_API_KEY empty. Ollama runs
+on loopback port 11434; no external credential is sent.
+Download Ollama from https://ollama.com/download/windows.
+Run `ollama pull qwen2.5:3b` and keep the app running.
+
+Baseline evaluation loads backend/.env and disables automatic fallback to avoid
+mixing metrics from different models:
+```
+node scripts/kan5-dataset.js verify
+node scripts/kan5-dataset.js evaluate
+```
+If provider quota is reached, the evaluation stops and reports incomplete
+instead of claiming a score. Fine-tuning requires a separate open-weight
+model training run (e.g. Colab with available GPU), not the Gemini free API.
+Do not assume the 3B model exceeds 80%; benchmark it on the same holdout.

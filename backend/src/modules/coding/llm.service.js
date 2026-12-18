@@ -36,55 +36,107 @@ const SYSTEM_PROMPT = [
   'If uncertain, return an empty array. A certified human reviewer must approve suggestions.',
 ].join(' ');
 
+const LOCAL_ENDPOINT = 'http://127.0.0.1:11434/v1/chat/completions';
+
 function llmConfig() {
+  const provider = process.env.MEDCODE_LLM_PROVIDER || 'openai';
+  if (provider === 'ollama') {
+    return { provider, endpoint: LOCAL_ENDPOINT, model: process.env.MEDCODE_LLM_MODEL || 'qwen2.5:3b' };
+  }
+  if (provider === 'gemini') {
+    const key = process.env.MEDCODE_LLM_API_KEY || process.env.GEMINI_API_KEY;
+    const model = process.env.MEDCODE_LLM_MODEL;
+    if (!key) throw new ApiError(503, 'LLM_NOT_CONFIGURED', 'Gemini API key has not been configured');
+    if (!model || !/^gemini-[a-z0-9.-]+$/.test(model)) throw new ApiError(503, 'LLM_CONFIGURATION_ERROR', 'Choose an available Gemini model in AI Studio');
+    return { provider, key, model, endpoint: 'https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent' };
+  }
+  if (provider !== 'openai') throw new ApiError(503, 'LLM_CONFIGURATION_ERROR', 'Unsupported LLM provider');
   const key = process.env.MEDCODE_LLM_API_KEY || process.env.OPENAI_API_KEY;
   const endpoint = process.env.MEDCODE_LLM_URL || 'https://api.openai.com/v1/chat/completions';
   const model = process.env.MEDCODE_LLM_MODEL || 'gpt-4o-mini';
   if (!key) throw new ApiError(503, 'LLM_NOT_CONFIGURED', 'External LLM API key has not been configured');
-  const url = new URL(endpoint);
+  let url;
+  try { url = new URL(endpoint); } catch { throw new ApiError(503, 'LLM_CONFIGURATION_ERROR', 'Invalid LLM URL'); }
   if (url.protocol !== 'https:' && !(process.env.NODE_ENV === 'test' && url.protocol === 'http:'))
     throw new ApiError(503, 'LLM_CONFIGURATION_ERROR', 'LLM URL must use HTTPS');
-  return { key, endpoint: url.href, model };
+  return { provider, key, endpoint: url.href, model };
 }
 
-async function callProvider(messages) {
-  const { key, endpoint, model } = llmConfig();
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 20000);
-  let response;
-  try {
-    response = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key },
-      body: JSON.stringify({ model, temperature: 0, response_format: { type: 'json_object' }, messages }),
-      signal: controller.signal,
-    });
-  } catch (error) {
-    clearTimeout(timeout);
-    throw new ApiError(503, error.name === 'AbortError' ? 'LLM_TIMEOUT' : 'LLM_UNAVAILABLE',
-      'AI coding service did not respond');
+function createRequest(config, messages) {
+  const headers = { 'content-type': 'application/json' };
+  if (config.provider === 'gemini') {
+    headers['x-goog-api-key'] = config.key;
+    const content = messages[1].content;
+    const parts = typeof content === 'string' ? [{ text: content }] : content.map(part =>
+      part.type === 'file'
+        ? { inlineData: { mimeType: 'application/pdf', data: part.file.file_data.split(',')[1] } }
+        : { text: part.text });
+    return { headers, body: { systemInstruction: { parts: [{ text: messages[0].content }] },
+      contents: [{ role: 'user', parts }],
+      generationConfig: { temperature: 0, responseMimeType: 'application/json', maxOutputTokens: 4096 } } };
   }
-  if (!response.ok) { clearTimeout(timeout); throw new ApiError(502, 'LLM_UPSTREAM_ERROR', 'AI coding provider returned an error'); }
+  if (config.provider !== 'ollama') headers.authorization = 'Bearer ' + config.key;
+  return { headers, body: { model: config.model, temperature: 0, response_format: { type: 'json_object' }, messages } };
+}
+
+async function callProvider(messages, config) {
+  const { headers, body } = createRequest(config, messages);
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), config.provider === 'ollama' ? 180000 : 60000);
   try {
-    const data = await response.json();
-    const parsed = resultSchema.safeParse(JSON.parse(data.choices[0].message.content));
-    if (!parsed.success) throw new Error('Invalid AI payload');
-    return { model, output: parsed.data };
-  } catch (error) {
-    if (error.name === 'AbortError') throw new ApiError(503, 'LLM_TIMEOUT', 'AI coding service did not respond');
-    throw new ApiError(502, 'LLM_INVALID_RESPONSE', 'AI coding provider response did not match the required schema');
+    let response;
+    try {
+      response = await fetch(config.endpoint, { method: 'POST', headers, body: JSON.stringify(body), signal: controller.signal, redirect: 'error' });
+    } catch (error) {
+      throw new ApiError(503, error.name === 'AbortError' ? 'LLM_TIMEOUT' : 'LLM_UNAVAILABLE', 'AI coding service did not respond');
+    }
+    if (response.status === 429) throw new ApiError(429, 'LLM_RATE_LIMITED', 'Provider quota reached; wait before retrying');
+    if (response.status === 503) throw new ApiError(503, 'LLM_UNAVAILABLE', 'AI coding service is temporarily unavailable');
+    if (!response.ok) throw new ApiError(502, 'LLM_UPSTREAM_ERROR', 'AI coding provider returned an error');
+    try {
+      const data = await response.json();
+      const content = config.provider === 'gemini'
+        ? data.candidates[0].content.parts.filter(part => !part.thought && typeof part.text === 'string').map(part => part.text).join('')
+        : data.choices[0].message.content;
+      const parsed = resultSchema.safeParse(JSON.parse(content));
+      if (!parsed.success) throw new Error('Invalid AI payload');
+      return { model: config.model, output: parsed.data };
+    } catch (error) {
+      if (error.name === 'AbortError') throw new ApiError(503, 'LLM_TIMEOUT', 'AI coding service did not respond');
+      throw new ApiError(502, 'LLM_INVALID_RESPONSE', 'AI coding provider response did not match the required schema');
+    }
   } finally { clearTimeout(timeout); }
 }
 
-async function analyze(text) {
+// One CPU inference at a time: avoids overloading 8 GB development machines.
+let localBusy = false;
+async function callLocal(messages, config) {
+  if (localBusy) throw new ApiError(503, 'LLM_LOCAL_BUSY', 'Local model is busy; retry shortly');
+  localBusy = true;
+  try { return await callProvider(messages, config); }
+  finally { localBusy = false; }
+}
+
+async function analyze(text, { allowFallback = true } = {}) {
   if (typeof text !== 'string' || !text.trim() || text.length > 40000)
     throw new ApiError(400, 'INVALID_CLINICAL_TEXT', 'Clinical text must contain 1 to 40000 characters');
-  return callProvider([{role:'system', content:SYSTEM_PROMPT}, {role:'user', content:text}]);
+  const messages = [{role:'system', content:SYSTEM_PROMPT}, {role:'user', content:text}];
+  const config = llmConfig();
+  if (config.provider === 'ollama') return callLocal(messages, config);
+  try { return await callProvider(messages, config); }
+  catch (error) {
+    const fallback = process.env.MEDCODE_LLM_FALLBACK_MODEL;
+    if (!allowFallback || config.provider !== 'gemini' || !fallback ||
+        !['LLM_RATE_LIMITED', 'LLM_UNAVAILABLE', 'LLM_TIMEOUT'].includes(error.code)) throw error;
+    return callLocal(messages, { provider: 'ollama', model: fallback, endpoint: LOCAL_ENDPOINT });
+  }
 }
 async function analyzePdf(bytes) {
   if (!Buffer.isBuffer(bytes) || !bytes.length || bytes.length > 10 * 1024 * 1024 ||
       bytes.subarray(0, 5).toString('ascii') !== '%PDF-')
     throw new ApiError(400, 'INVALID_PDF', 'Expected a valid PDF file under 10 MiB');
+  const config = llmConfig();
+  if (config.provider === 'ollama') throw new ApiError(422, 'LLM_PDF_UNSUPPORTED', 'Local text model cannot process PDF; use synthetic TXT or Gemini');
   return callProvider([
     {role:'system', content:SYSTEM_PROMPT + ' For PDF inputs, supportingText must be a verbatim quote from the source pages, not a paraphrase.'},
     {role:'user', content:[
@@ -94,6 +146,6 @@ async function analyzePdf(bytes) {
       }},
       {type:'text', text:'Review this synthetic medical PDF and return the requested JSON clinical extraction and coding suggestions.'},
     ]},
-  ]);
+  ], config);
 }
 module.exports = { analyze, analyzePdf, resultSchema, llmConfig, SYSTEM_PROMPT };
