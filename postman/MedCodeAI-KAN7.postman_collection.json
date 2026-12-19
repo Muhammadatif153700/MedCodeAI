@@ -1,0 +1,386 @@
+{
+  "info": {
+    "name": "MedCodeAI | KAN-7 Claims and reports",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Local synthetic demo only. This run submits a mock claim and advances it to PAID. Set local baseUrl, billingToken and a fresh validated encounterId. Stop the scheduled worker during this manual flow. See docs/kan7-handover.md."
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{billingToken}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:5000/api/v1"
+    },
+    {
+      "key": "billingToken",
+      "value": ""
+    },
+    {
+      "key": "encounterId",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "01  Generate report",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/encounters/{{encounterId}}/reports",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Expected HTTP response', () => pm.expect(pm.response.code).to.be.oneOf([201]));",
+              "const payload = pm.response.json().data;",
+              "pm.test('API returned data', () => pm.expect(payload).to.exist);",
+              "pm.collectionVariables.set('reportId', payload.report.id);",
+              "pm.test('Stored snapshot', () => pm.expect(payload.report.status).to.eql(\"GENERATED\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "02  List reports",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/reports?encounterId={{encounterId}}",
+        "header": []
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Expected HTTP response', () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+              "const payload = pm.response.json().data;",
+              "pm.test('API returned data', () => pm.expect(payload).to.exist);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "03  Read saved report",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/reports/{{reportId}}",
+        "header": []
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Expected HTTP response', () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+              "const payload = pm.response.json().data;",
+              "pm.test('API returned data', () => pm.expect(payload).to.exist);",
+              "pm.test('Codes present', () => pm.expect(payload.report.contentJson.codes).not.to.be.empty);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "04  Download PDF",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/reports/{{reportId}}/export",
+        "header": []
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Expected HTTP response', () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+              "pm.test('PDF', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/pdf'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "05  Review claim form",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/encounters/{{encounterId}}/claim-form",
+        "header": []
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Expected HTTP response', () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+              "const payload = pm.response.json().data;",
+              "pm.test('API returned data', () => pm.expect(payload).to.exist);",
+              "pm.collectionVariables.set('sourceVersion', payload.sourceVersion);",
+              "pm.test('All required fields available', () => pm.expect(payload.missingFields).to.eql([]));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "06  Prepare synthetic claim",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/encounters/{{encounterId}}/claims",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"sourceVersion\": \"{{sourceVersion}}\",\n  \"authorizationNumber\": \"DEMO-OK\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Expected HTTP response', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+              "const payload = pm.response.json().data;",
+              "pm.test('API returned data', () => pm.expect(payload).to.exist);",
+              "pm.collectionVariables.set('claimId', payload.claim.id);",
+              "pm.collectionVariables.set('revision', payload.claim.revision);",
+              "pm.test('Ready for confirmation', () => pm.expect(payload.claim.status).to.eql(\"READY\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "07  Edit billing note",
+      "request": {
+        "method": "PATCH",
+        "url": "{{baseUrl}}/claims/{{claimId}}",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"sourceVersion\": \"{{sourceVersion}}\",\n  \"revision\": {{revision}},\n  \"billingNote\": \"Synthetic demonstration only\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Expected HTTP response', () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+              "const payload = pm.response.json().data;",
+              "pm.test('API returned data', () => pm.expect(payload).to.exist);",
+              "pm.collectionVariables.set('revision', payload.claim.revision);",
+              "pm.test('Ready after edit', () => pm.expect(payload.claim.status).to.eql(\"READY\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "08  Confirm mock submission",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/claims/{{claimId}}/submit",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"revision\": {{revision}},\n  \"confirmed\": true\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Expected HTTP response', () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+              "const payload = pm.response.json().data;",
+              "pm.test('API returned data', () => pm.expect(payload).to.exist);",
+              "pm.test('Mock submission', () => pm.expect(payload.claim.status).to.eql(\"SUBMITTED\"));",
+              "pm.test('Mock receipt', () => pm.expect(payload.claim.externalRef).to.match(/^MOCK-/));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "09  Poll for IN_PROCESS",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/claims/{{claimId}}/poll",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Expected HTTP response', () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+              "const payload = pm.response.json().data;",
+              "pm.test('API returned data', () => pm.expect(payload).to.exist);",
+              "pm.test('Payer response', () => pm.expect(payload.claim.status).to.eql(\"IN_PROCESS\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "10  Poll for ACCEPTED",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/claims/{{claimId}}/poll",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Expected HTTP response', () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+              "const payload = pm.response.json().data;",
+              "pm.test('API returned data', () => pm.expect(payload).to.exist);",
+              "pm.test('Payer response', () => pm.expect(payload.claim.status).to.eql(\"ACCEPTED\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "11  Poll for PAID",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/claims/{{claimId}}/poll",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Expected HTTP response', () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+              "const payload = pm.response.json().data;",
+              "pm.test('API returned data', () => pm.expect(payload).to.exist);",
+              "pm.test('Payer response', () => pm.expect(payload.claim.status).to.eql(\"PAID\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "12  Check claim history",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/claims/{{claimId}}",
+        "header": []
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Expected HTTP response', () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+              "const payload = pm.response.json().data;",
+              "pm.test('API returned data', () => pm.expect(payload).to.exist);",
+              "pm.test('Final status', () => pm.expect(payload.claim.status).to.eql(\"PAID\"));",
+              "pm.test('No action required', () => pm.expect(payload.claim.needsFollowUp).to.eql(false));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "13  View status table",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/claims?encounterId={{encounterId}}&status=PAID",
+        "header": []
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Expected HTTP response', () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+              "const payload = pm.response.json().data;",
+              "pm.test('API returned data', () => pm.expect(payload).to.exist);",
+              "pm.test('Paid claim listed', () => pm.expect(payload.map(row => row.id)).to.include(Number(pm.collectionVariables.get('claimId'))));"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
