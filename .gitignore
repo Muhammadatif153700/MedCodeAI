@@ -34,3 +34,6 @@ out/
 # Private reference documents
 *.pdf
 private/
+
+# KAN-5 private local medical record storage
+backend/storage/

@@ -1,0 +1,46 @@
+[
+  {
+    "id": "icd10-outpatient",
+    "scope": "US outpatient ICD-10-CM FY2027",
+    "source": "https://www.cms.gov/files/document/fy-2027-icd-10-cm-coding-guidelines.pdf",
+    "section": "IV.G\u2013J",
+    "summary": "Use confirmed conditions and documented symptoms when a diagnosis is uncertain; choose specificity supported by the note."
+  },
+  {
+    "id": "medicare-ptp",
+    "scope": "Medicare practitioner or hospital outpatient, applicable quarter",
+    "source": "https://www.cms.gov/medicare/coding-billing/national-correct-coding-initiative-ncci-edits/medicare-ncci-procedure-procedure-ptp-edits",
+    "summary": "Check the applicable code pair and modifier indicator. A modifier cannot justify inherently bundled work without distinct documented circumstances."
+  },
+  {
+    "id": "medicaid-ptp",
+    "scope": "Medicaid fee for service, state and setting dependent; 2025 technical manual",
+    "source": "https://www.cms.gov/files/document/2025-medicaidnccitechnical-guidance-manual-2025-02-28.pdf",
+    "section": "Appendix B",
+    "summary": "PTP indicator zero disallows bypass; one may permit a justified modifier; nine indicates a retroactively deleted edit. State coverage is separate."
+  },
+  {
+    "id": "medicaid-mue",
+    "scope": "Medicaid FFS",
+    "source": "https://www.cms.gov/Outreach-and-Education/MLN/Educational-Tools/MLN9018659-How-to-use-the-Medicaid-NCCI/ncci-medicaid/chapter-1_What-is-the-Medicaid-NCCI/",
+    "summary": "MUEs address quantities; use the appropriate setting and quarter, and do not infer coverage from an edit table."
+  },
+  {
+    "id": "hcpcs-quarterly",
+    "scope": "HCPCS Level II October 2026",
+    "source": "https://www.cms.gov/medicare/coding-billing/healthcare-common-procedure-system/quarterly-update",
+    "summary": "Select the official code release effective on the service date."
+  },
+  {
+    "id": "uhc-modifiers",
+    "scope": "UnitedHealthcare Commercial and Individual Exchange, professional, policy 2026R0111B",
+    "source": "https://ams-prod.uhcprovider.com/content/dam/provider/docs/public/policies/comm-reimbursement/COMM-Modifier-Reference-Policy.pdf",
+    "summary": "Modifier use depends on service-specific reimbursement policies; distinct-service modifiers are not universal payment authorization."
+  },
+  {
+    "id": "aetna-payment",
+    "scope": "Aetna provider education, winter 2025; detailed plan-specific policy requires Availity",
+    "source": "https://www.aetna.com/content/dam/aetna/pdfs/aetnacom/health-care-professionals/provider-education-bulletin-winter-2025.pdf",
+    "summary": "Payment policy considers code accuracy, benefit design and regulatory requirements; incidental services may be ineligible. Consult the specific dated policy."
+  }
+]
