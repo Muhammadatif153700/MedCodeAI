@@ -144,6 +144,7 @@ describe('KAN-6 Compatibility & Integration Repairs (Mocked)', () => {
     const adminToken3 = mockUserAuth('ADMIN', 1);
     mockPrisma.$transaction.mockImplementationOnce(async (fn) =>
       fn({
+        payer: { findUnique: jest.fn().mockResolvedValueOnce({ id: 1, name: 'Demo Payer' }) },
         payerRule: { create: jest.fn().mockResolvedValueOnce({ id: 55 }) },
         auditLog: { create: jest.fn().mockRejectedValueOnce(new Error('Audit write failed')) },
       })

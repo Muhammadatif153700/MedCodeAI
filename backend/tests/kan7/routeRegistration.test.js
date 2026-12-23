@@ -149,17 +149,66 @@ const expectedKan7Operations = [
   'GET /api/v1/reports/:id/export',
 ];
 
+const expectedKan6ManagementOperations = [
+  'GET /api/v1/payers',
+  'POST /api/v1/payers',
+  'GET /api/v1/payers/:id',
+  'PATCH /api/v1/payers/:id',
+  'DELETE /api/v1/payers/:id',
+  'GET /api/v1/payers/plans',
+  'POST /api/v1/payers/plans',
+  'GET /api/v1/payers/plans/:id',
+  'PATCH /api/v1/payers/plans/:id',
+  'DELETE /api/v1/payers/plans/:id',
+  'GET /api/v1/payers/rules',
+  'GET /api/v1/payers/rules/:payerId',
+  'POST /api/v1/payers/rules',
+  'PATCH /api/v1/payers/rules/:id',
+  'DELETE /api/v1/payers/rules/:id',
+  'GET /api/v1/payers/claim-edits',
+  'POST /api/v1/payers/claim-edits',
+  'GET /api/v1/payers/claim-edits/:id',
+  'PATCH /api/v1/payers/claim-edits/:id',
+  'DELETE /api/v1/payers/claim-edits/:id',
+  'GET /api/v1/payers/icd10',
+  'POST /api/v1/payers/icd10',
+  'GET /api/v1/payers/icd10/:code',
+  'PATCH /api/v1/payers/icd10/:code',
+  'DELETE /api/v1/payers/icd10/:code',
+  'GET /api/v1/payers/cpt',
+  'POST /api/v1/payers/cpt',
+  'GET /api/v1/payers/cpt/:code',
+  'PATCH /api/v1/payers/cpt/:code',
+  'DELETE /api/v1/payers/cpt/:code',
+  'GET /api/v1/payers/hcpcs',
+  'POST /api/v1/payers/hcpcs',
+  'GET /api/v1/payers/hcpcs/:code',
+  'PATCH /api/v1/payers/hcpcs/:code',
+  'DELETE /api/v1/payers/hcpcs/:code',
+  'GET /api/v1/payers/modifiers',
+  'POST /api/v1/payers/modifiers',
+  'GET /api/v1/payers/modifiers/:code',
+  'PATCH /api/v1/payers/modifiers/:code',
+  'DELETE /api/v1/payers/modifiers/:code',
+  'GET /api/v1/payers/rates',
+  'POST /api/v1/payers/rates',
+  'GET /api/v1/payers/rates/:id',
+  'PATCH /api/v1/payers/rates/:id',
+  'DELETE /api/v1/payers/rates/:id',
+];
+
 describe('Production app route registration (KAN-7 integration)', () => {
-  test('mounts all expected 68 API operations without duplicates', () => {
+  test('mounts all expected 103 API operations without duplicates', () => {
     const apiLayer = app.router.stack.find(layer => layer.rawPath === '/api/v1');
     expect(apiLayer).toBeDefined();
     const operations = collectOperations(apiLayer.handle.stack, '/api/v1').map(
       operation => `${operation.method} ${operation.path}`
     );
 
-    expect(operations).toHaveLength(68);
+    expect(operations).toHaveLength(103);
     expect(new Set(operations).size).toBe(operations.length);
     expect(operations).toEqual(expect.arrayContaining(expectedKan7Operations));
+    expect(operations).toEqual(expect.arrayContaining(expectedKan6ManagementOperations));
   });
 
   test('mounts claims and reports before the generic encounters router', () => {

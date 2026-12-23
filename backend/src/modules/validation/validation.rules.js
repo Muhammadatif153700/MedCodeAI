@@ -2,6 +2,11 @@ const { approvedCodingItems } = require('./validation.snapshot');
 
 const MODEL_VERSION = 'deterministic-v2.0';
 
+const SUPPORTED_PAYER_RULE_TYPES = Object.freeze([
+  'PRIOR_AUTH',
+  'NON_PRODUCTION_SYNTHETIC_POLICY',
+]);
+
 const CLAIM_EDIT_WARNING_ACTIONS = new Set(['WARN', 'WARNING', 'FLAG']);
 const CLAIM_EDIT_ERROR_ACTIONS = new Set(['DENY', 'ERROR']);
 const CLAIM_EDIT_SUPPORTED_ACTIONS = new Set([
@@ -20,6 +25,56 @@ function hasOnlyKeys(object, allowedKeys) {
 
 function result(ruleType, status, message) {
   return { ruleType, status, message, modelVersion: MODEL_VERSION };
+}
+
+/**
+ * Validates a payer rule configuration against the deterministic structures
+ * supported by the Phase 3 evaluator. Returns null when valid, otherwise a
+ * human-readable validation message. Management APIs use this to reject
+ * unsupported/malformed rules before they can be persisted.
+ */
+function validatePayerRuleConfig(ruleType, ruleJson) {
+  if (!SUPPORTED_PAYER_RULE_TYPES.includes(ruleType)) {
+    return `Unsupported payer rule type "${ruleType ?? 'UNKNOWN'}". Supported types: ${SUPPORTED_PAYER_RULE_TYPES.join(', ')}.`;
+  }
+  if (!isPlainObject(ruleJson)) {
+    return 'ruleJson must be a JSON object.';
+  }
+  if (ruleType === 'PRIOR_AUTH') {
+    const allowed = ['required', 'requiredForPlanNameContains'];
+    const hasRequired = Object.prototype.hasOwnProperty.call(ruleJson, 'required');
+    const hasPlanNames = Object.prototype.hasOwnProperty.call(
+      ruleJson,
+      'requiredForPlanNameContains'
+    );
+    if (!hasOnlyKeys(ruleJson, allowed) || hasRequired === hasPlanNames) {
+      return 'PRIOR_AUTH requires exactly one of "required" (boolean) or "requiredForPlanNameContains" (non-empty string array).';
+    }
+    if (hasRequired && typeof ruleJson.required !== 'boolean') {
+      return 'PRIOR_AUTH "required" must be a boolean.';
+    }
+    if (hasPlanNames) {
+      const names = ruleJson.requiredForPlanNameContains;
+      if (
+        !Array.isArray(names) ||
+        names.length === 0 ||
+        names.some((name) => typeof name !== 'string' || name.trim().length === 0)
+      ) {
+        return 'PRIOR_AUTH "requiredForPlanNameContains" must be a non-empty array of non-empty strings.';
+      }
+    }
+    return null;
+  }
+  const allowed = ['synthetic', 'note', 'requiresAuthForPlusPlan'];
+  if (
+    !hasOnlyKeys(ruleJson, allowed) ||
+    ruleJson.synthetic !== true ||
+    typeof ruleJson.requiresAuthForPlusPlan !== 'boolean' ||
+    (ruleJson.note !== undefined && typeof ruleJson.note !== 'string')
+  ) {
+    return 'NON_PRODUCTION_SYNTHETIC_POLICY requires {"synthetic": true, "requiresAuthForPlusPlan": boolean, "note"?: string}.';
+  }
+  return null;
 }
 
 function evaluatePriorAuthRule(rule, plan) {
@@ -416,7 +471,9 @@ function evaluateDenialRisks({ snapshot, validationResults = [], overallStatus, 
 
 module.exports = {
   MODEL_VERSION,
+  SUPPORTED_PAYER_RULE_TYPES,
   CLAIM_EDIT_SUPPORTED_ACTIONS,
+  validatePayerRuleConfig,
   evaluatePayerRules,
   evaluateClaimEditRules,
   combineOverallStatus,

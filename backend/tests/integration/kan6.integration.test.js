@@ -118,8 +118,8 @@ describe('Integration: KAN-6 Payers, Validation & Lifecycle (Real PostgreSQL, Mo
       .set('Authorization', `Bearer ${adminToken}`)
       .send({
         payerId: payer.id,
-        ruleType: `RULE_${tag}`,
-        ruleJson: { auth: true },
+        ruleType: 'PRIOR_AUTH',
+        ruleJson: { required: true },
         effectiveDate: '2026-01-01',
       });
     expect(ruleRes.status).toBe(201);
