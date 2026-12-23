@@ -12,6 +12,14 @@ from app.config import Digest, Settings
 from app.schemas import FEATURES, ModelKind, ModelStatus, ModelVersion, StrictModel
 
 
+class TrainingEvidence(StrictModel):
+    seed: int
+    dataset_sha256: Digest
+    algorithm: Literal["logistic", "forest"]
+    evaluation_reference: Literal["reports/evaluation.json"]
+    evaluation_sha256: Digest
+
+
 class Manifest(StrictModel):
     kind: ModelKind
     model_version: ModelVersion
@@ -20,6 +28,7 @@ class Manifest(StrictModel):
     sklearn_version: str
     artifact_sha256: Digest
     provenance: Literal["local-training"]
+    training: TrainingEvidence | None = None
 
 
 class Predictor(Protocol):

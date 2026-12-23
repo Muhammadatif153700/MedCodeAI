@@ -1,6 +1,6 @@
 # MedCodeAI internal inference contract, v1
 
-The Python service accepts synthetic or approved de-identified, pre-submission features. Express owns user authentication, roles, reference membership, deterministic rules, persistence, audit events, validation freshness and all claim decisions. Python has no database or external LLM connection.
+The current models are for **synthetic academic scenarios only**. Express owns user authentication, roles, reference membership, deterministic rules, persistence, audit events, validation freshness and all claim decisions. Python has no database or external LLM connection. See the [model card](../ml-service/MODEL_CARD.md) and [PowerShell setup, training and verification commands](../ml-service/README.md).
 
 ## HTTP surface
 
@@ -69,19 +69,19 @@ The current authenticated response to a valid request on **either route** withou
 {"code":"MODEL_NOT_READY","message":"Required model is unavailable."}
 ```
 
-The following 200 examples are **test-double contract examples only**. No model has been trained and the values carry no clinical or financial meaning.
+The following HTTP 200 examples come from the locally trained models on held-out synthetic row 4 (zero-based, seed 60203), a different scenario from the sample request above. It has place `23`, diagnoses `SYN-ICD-308` and `SYN-ICD-402`, one unit of `SYN-CPT-303` with `SM1` and `SM2`, completed review, record and rates present, and no plan authorization requirement.
 
 `/v1/validate`:
 
 ```json
 {
   "schema_version": "1.0",
-  "model_version": "compatibility-test",
+  "model_version": "synthetic-compatibility-v1",
   "findings": [{
-    "issue_type": "UNUSUAL_UNITS",
+    "issue_type": "MODIFIER_COMBINATION",
     "severity": "WARNING",
-    "explanation": "The number of units is unusual for the reviewed services.",
-    "recommended_action": "Compare the billed units with the service definition and record."
+    "explanation": "The modifier combination may be inconsistent.",
+    "recommended_action": "Verify approved modifiers against each service and applicable edits."
   }]
 }
 ```
@@ -91,15 +91,15 @@ The following 200 examples are **test-double contract examples only**. No model 
 ```json
 {
   "schema_version": "1.0",
-  "model_version": "denial_risk-test",
-  "denial_probability": 0.28,
-  "risk_level": "MEDIUM",
-  "contributing_factors": ["AUTHORIZATION"],
-  "recommended_actions": ["Confirm the plan requirements and any authorization evidence."]
+  "model_version": "synthetic-denial_risk-v1",
+  "denial_probability": 0.14379008719629646,
+  "risk_level": "LOW",
+  "contributing_factors": ["MODIFIER_COMBINATION"],
+  "recommended_actions": ["Verify approved modifiers against each service and applicable edits."]
 }
 ```
 
-Model versions come from pinned metadata. Compatibility returns 0–32 findings, severity `INFO`, `WARNING` or `ERROR`. Risk returns a finite probability in [0,1], `LOW`, `MEDIUM` or `HIGH`, and up to eight distinct factors with corresponding actions. Risk bands and attribution methods must be evaluated and versioned with the future predictor. The service renders fixed advisory explanations/actions for predicted issue codes only:
+Model versions come from pinned metadata. Compatibility permits 0–32 findings, severity `INFO`, `WARNING` or `ERROR`. The synthetic classifier emits up to eight `WARNING` findings. Risk returns a finite probability in [0,1] and up to eight distinct factors with corresponding actions. For `synthetic-denial_risk-v1`, `LOW` is below 0.16, `MEDIUM` is 0.16 to below 0.20, and `HIGH` starts at 0.20. The adapter reports up to three positive feature sensitivities; these may differ from compatibility findings. The service renders fixed advisory explanations/actions for predicted issue codes only:
 
 `CODE_COMPATIBILITY`, `MISSING_MODIFIER`, `MODIFIER_COMBINATION`, `UNUSUAL_UNITS`, `DUPLICATE_SERVICE`, `AUTHORIZATION`, `DOCUMENTATION`, `RATE_COVERAGE`.
 

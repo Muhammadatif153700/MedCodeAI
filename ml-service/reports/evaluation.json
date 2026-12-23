@@ -1,0 +1,933 @@
+{
+  "scope": "Synthetic academic simulation only; no clinical or payer validation",
+  "seed": 60203,
+  "dataset_sha256": "5de96ed730e4aeaa7b3dd2fbd0f6ad6a03cf72da24f8d7729642ed6fc31f9e3c",
+  "sklearn": "1.10.0",
+  "model_versions": {
+    "compatibility": "synthetic-compatibility-v1",
+    "denial_risk": "synthetic-denial_risk-v1"
+  },
+  "data": {
+    "train": {
+      "rows": 7000,
+      "groups": 1750,
+      "denied": 1798,
+      "approved": 5202,
+      "issues": {
+        "CODE_COMPATIBILITY": 2560,
+        "MISSING_MODIFIER": 1899,
+        "MODIFIER_COMBINATION": 761,
+        "UNUSUAL_UNITS": 1460,
+        "DUPLICATE_SERVICE": 1161,
+        "AUTHORIZATION": 1960,
+        "DOCUMENTATION": 1988,
+        "RATE_COVERAGE": 1059
+      },
+      "unknown": {
+        "has_medical_record": 1303,
+        "rates_complete": 1250
+      },
+      "omitted": {
+        "has_medical_record": 435,
+        "rates_complete": 419
+      }
+    },
+    "validation": {
+      "rows": 1500,
+      "groups": 375,
+      "denied": 411,
+      "approved": 1089,
+      "issues": {
+        "CODE_COMPATIBILITY": 500,
+        "MISSING_MODIFIER": 417,
+        "MODIFIER_COMBINATION": 182,
+        "UNUSUAL_UNITS": 307,
+        "DUPLICATE_SERVICE": 232,
+        "AUTHORIZATION": 414,
+        "DOCUMENTATION": 466,
+        "RATE_COVERAGE": 238
+      },
+      "unknown": {
+        "has_medical_record": 255,
+        "rates_complete": 243
+      },
+      "omitted": {
+        "has_medical_record": 74,
+        "rates_complete": 83
+      }
+    },
+    "test": {
+      "rows": 1500,
+      "groups": 375,
+      "denied": 375,
+      "approved": 1125,
+      "issues": {
+        "CODE_COMPATIBILITY": 580,
+        "MISSING_MODIFIER": 384,
+        "MODIFIER_COMBINATION": 164,
+        "UNUSUAL_UNITS": 303,
+        "DUPLICATE_SERVICE": 241,
+        "AUTHORIZATION": 399,
+        "DOCUMENTATION": 447,
+        "RATE_COVERAGE": 255
+      },
+      "unknown": {
+        "has_medical_record": 268,
+        "rates_complete": 255
+      },
+      "omitted": {
+        "has_medical_record": 85,
+        "rates_complete": 87
+      }
+    }
+  },
+  "duplicates": 0,
+  "overlapping_families": 0,
+  "feature_order": [
+    "place_of_service",
+    "diagnoses",
+    "procedures",
+    "plan_auth_required",
+    "review_complete",
+    "has_medical_record",
+    "rates_complete"
+  ],
+  "encoded_columns": 154,
+  "selected": {
+    "compatibility": "logistic",
+    "denial_risk": "logistic"
+  },
+  "label_thresholds": {
+    "CODE_COMPATIBILITY": 0.25,
+    "MISSING_MODIFIER": 0.42,
+    "MODIFIER_COMBINATION": 0.08,
+    "UNUSUAL_UNITS": 0.34,
+    "DUPLICATE_SERVICE": 0.02,
+    "AUTHORIZATION": 0.61,
+    "DOCUMENTATION": 0.02,
+    "RATE_COVERAGE": 0.01
+  },
+  "risk_cuts": [
+    0.16,
+    0.2
+  ],
+  "training_seconds": 24.165160999999898,
+  "validation": {
+    "dummy": {
+      "compatibility": {
+        "subset_accuracy": 0.12333333333333334,
+        "micro_f1": 0.0,
+        "macro_f1": 0.0,
+        "labels": {
+          "CODE_COMPATIBILITY": {
+            "support": 500,
+            "confusion_matrix": [
+              [
+                1000,
+                0
+              ],
+              [
+                500,
+                0
+              ]
+            ],
+            "accuracy": 0.6666666666666666,
+            "precision": null,
+            "recall": 0.0,
+            "f1": 0.0,
+            "roc_auc": 0.5,
+            "pr_auc": 0.6666666666666666,
+            "average_precision": 0.3333333333333333,
+            "brier": 0.2232707482993197
+          },
+          "MISSING_MODIFIER": {
+            "support": 417,
+            "confusion_matrix": [
+              [
+                1083,
+                0
+              ],
+              [
+                417,
+                0
+              ]
+            ],
+            "accuracy": 0.722,
+            "precision": null,
+            "recall": 0.0,
+            "f1": 0.0,
+            "roc_auc": 0.5,
+            "pr_auc": 0.639,
+            "average_precision": 0.278,
+            "brier": 0.2007610816326531
+          },
+          "MODIFIER_COMBINATION": {
+            "support": 182,
+            "confusion_matrix": [
+              [
+                1318,
+                0
+              ],
+              [
+                182,
+                0
+              ]
+            ],
+            "accuracy": 0.8786666666666667,
+            "precision": null,
+            "recall": 0.0,
+            "f1": 0.0,
+            "roc_auc": 0.5,
+            "pr_auc": 0.5606666666666666,
+            "average_precision": 0.12133333333333333,
+            "brier": 0.10677079591836734
+          },
+          "UNUSUAL_UNITS": {
+            "support": 307,
+            "confusion_matrix": [
+              [
+                1193,
+                0
+              ],
+              [
+                307,
+                0
+              ]
+            ],
+            "accuracy": 0.7953333333333333,
+            "precision": null,
+            "recall": 0.0,
+            "f1": 0.0,
+            "roc_auc": 0.5,
+            "pr_auc": 0.6023333333333334,
+            "average_precision": 0.20466666666666666,
+            "brier": 0.16279346938775507
+          },
+          "DUPLICATE_SERVICE": {
+            "support": 232,
+            "confusion_matrix": [
+              [
+                1268,
+                0
+              ],
+              [
+                232,
+                0
+              ]
+            ],
+            "accuracy": 0.8453333333333334,
+            "precision": null,
+            "recall": 0.0,
+            "f1": 0.0,
+            "roc_auc": 0.5,
+            "pr_auc": 0.5773333333333334,
+            "average_precision": 0.15466666666666667,
+            "brier": 0.1308701156462585
+          },
+          "AUTHORIZATION": {
+            "support": 414,
+            "confusion_matrix": [
+              [
+                1086,
+                0
+              ],
+              [
+                414,
+                0
+              ]
+            ],
+            "accuracy": 0.724,
+            "precision": null,
+            "recall": 0.0,
+            "f1": 0.0,
+            "roc_auc": 0.5,
+            "pr_auc": 0.638,
+            "average_precision": 0.276,
+            "brier": 0.19984
+          },
+          "DOCUMENTATION": {
+            "support": 466,
+            "confusion_matrix": [
+              [
+                1034,
+                0
+              ],
+              [
+                466,
+                0
+              ]
+            ],
+            "accuracy": 0.6893333333333334,
+            "precision": null,
+            "recall": 0.0,
+            "f1": 0.0,
+            "roc_auc": 0.5,
+            "pr_auc": 0.6553333333333333,
+            "average_precision": 0.31066666666666665,
+            "brier": 0.214864
+          },
+          "RATE_COVERAGE": {
+            "support": 238,
+            "confusion_matrix": [
+              [
+                1262,
+                0
+              ],
+              [
+                238,
+                0
+              ]
+            ],
+            "accuracy": 0.8413333333333334,
+            "precision": null,
+            "recall": 0.0,
+            "f1": 0.0,
+            "roc_auc": 0.5,
+            "pr_auc": 0.5793333333333334,
+            "average_precision": 0.15866666666666668,
+            "brier": 0.13354603401360546
+          }
+        },
+        "fit_seconds": 0.4288278000003629
+      },
+      "denial_risk": {
+        "support": 411,
+        "confusion_matrix": [
+          [
+            1089,
+            0
+          ],
+          [
+            411,
+            0
+          ]
+        ],
+        "accuracy": 0.726,
+        "precision": null,
+        "recall": 0.0,
+        "f1": 0.0,
+        "roc_auc": 0.5,
+        "pr_auc": 0.637,
+        "average_precision": 0.274,
+        "brier": 0.19921787755102036,
+        "fit_seconds": 0.285613199999716
+      }
+    },
+    "logistic": {
+      "compatibility": {
+        "subset_accuracy": 0.44866666666666666,
+        "micro_f1": 0.8639357429718876,
+        "macro_f1": 0.9332458540108942,
+        "labels": {
+          "CODE_COMPATIBILITY": {
+            "support": 500,
+            "confusion_matrix": [
+              [
+                251,
+                749
+              ],
+              [
+                63,
+                437
+              ]
+            ],
+            "accuracy": 0.45866666666666667,
+            "precision": 0.3684654300168634,
+            "recall": 0.874,
+            "f1": 0.5183867141162515,
+            "roc_auc": 0.6039680000000001,
+            "pr_auc": 0.4283681327089506,
+            "average_precision": 0.4303395368254332,
+            "brier": 0.21824264852769837
+          },
+          "MISSING_MODIFIER": {
+            "support": 417,
+            "confusion_matrix": [
+              [
+                1083,
+                0
+              ],
+              [
+                1,
+                416
+              ]
+            ],
+            "accuracy": 0.9993333333333333,
+            "precision": 1.0,
+            "recall": 0.9976019184652278,
+            "f1": 0.9987995198079231,
+            "roc_auc": 0.9999822856396323,
+            "pr_auc": 0.9999548064101439,
+            "average_precision": 0.9999548596416985,
+            "brier": 0.011442299203560491
+          },
+          "MODIFIER_COMBINATION": {
+            "support": 182,
+            "confusion_matrix": [
+              [
+                1318,
+                0
+              ],
+              [
+                0,
+                182
+              ]
+            ],
+            "accuracy": 1.0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "roc_auc": 1.0,
+            "pr_auc": 0.9999999999999999,
+            "average_precision": 0.9999999999999999,
+            "brier": 0.0013611702662510428
+          },
+          "UNUSUAL_UNITS": {
+            "support": 307,
+            "confusion_matrix": [
+              [
+                1168,
+                25
+              ],
+              [
+                3,
+                304
+              ]
+            ],
+            "accuracy": 0.9813333333333333,
+            "precision": 0.9240121580547113,
+            "recall": 0.990228013029316,
+            "f1": 0.9559748427672956,
+            "roc_auc": 0.9977092212717508,
+            "pr_auc": 0.9906543814949937,
+            "average_precision": 0.9906706184829079,
+            "brier": 0.022127466778818303
+          },
+          "DUPLICATE_SERVICE": {
+            "support": 232,
+            "confusion_matrix": [
+              [
+                1268,
+                0
+              ],
+              [
+                0,
+                232
+              ]
+            ],
+            "accuracy": 1.0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "roc_auc": 1.0,
+            "pr_auc": 1.0,
+            "average_precision": 1.0,
+            "brier": 6.049258668076437e-05
+          },
+          "AUTHORIZATION": {
+            "support": 414,
+            "confusion_matrix": [
+              [
+                1080,
+                6
+              ],
+              [
+                0,
+                414
+              ]
+            ],
+            "accuracy": 0.996,
+            "precision": 0.9857142857142858,
+            "recall": 1.0,
+            "f1": 0.9928057553956835,
+            "roc_auc": 0.9989657565324153,
+            "pr_auc": 0.9961249148974279,
+            "average_precision": 0.9961319764876628,
+            "brier": 0.011266640850400626
+          },
+          "DOCUMENTATION": {
+            "support": 466,
+            "confusion_matrix": [
+              [
+                1034,
+                0
+              ],
+              [
+                0,
+                466
+              ]
+            ],
+            "accuracy": 1.0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "roc_auc": 1.0,
+            "pr_auc": 1.0,
+            "average_precision": 1.0,
+            "brier": 0.0001839165977745859
+          },
+          "RATE_COVERAGE": {
+            "support": 238,
+            "confusion_matrix": [
+              [
+                1262,
+                0
+              ],
+              [
+                0,
+                238
+              ]
+            ],
+            "accuracy": 1.0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "roc_auc": 1.0,
+            "pr_auc": 1.0,
+            "average_precision": 1.0,
+            "brier": 3.256634683823143e-05
+          }
+        },
+        "fit_seconds": 0.6938473999998678
+      },
+      "denial_risk": {
+        "support": 411,
+        "confusion_matrix": [
+          [
+            572,
+            517
+          ],
+          [
+            84,
+            327
+          ]
+        ],
+        "accuracy": 0.5993333333333334,
+        "precision": 0.38744075829383884,
+        "recall": 0.7956204379562044,
+        "f1": 0.5211155378486055,
+        "roc_auc": 0.717285663536493,
+        "pr_auc": 0.48298574766710906,
+        "average_precision": 0.48527092672284866,
+        "brier": 0.1756945519099624,
+        "fit_seconds": 0.2797683999997389
+      }
+    },
+    "forest": {
+      "compatibility": {
+        "subset_accuracy": 0.5093333333333333,
+        "micro_f1": 0.8576271186440678,
+        "macro_f1": 0.90985525772681,
+        "labels": {
+          "CODE_COMPATIBILITY": {
+            "support": 500,
+            "confusion_matrix": [
+              [
+                516,
+                484
+              ],
+              [
+                112,
+                388
+              ]
+            ],
+            "accuracy": 0.6026666666666667,
+            "precision": 0.44495412844036697,
+            "recall": 0.776,
+            "f1": 0.565597667638484,
+            "roc_auc": 0.68574,
+            "pr_auc": 0.5236261825049097,
+            "average_precision": 0.5243137304651377,
+            "brier": 0.20223120271719533
+          },
+          "MISSING_MODIFIER": {
+            "support": 417,
+            "confusion_matrix": [
+              [
+                953,
+                130
+              ],
+              [
+                113,
+                304
+              ]
+            ],
+            "accuracy": 0.838,
+            "precision": 0.7004608294930875,
+            "recall": 0.7290167865707434,
+            "f1": 0.7144535840188014,
+            "roc_auc": 0.9005139378801666,
+            "pr_auc": 0.778571867431018,
+            "average_precision": 0.778930052206738,
+            "brier": 0.12606323135790082
+          },
+          "MODIFIER_COMBINATION": {
+            "support": 182,
+            "confusion_matrix": [
+              [
+                1318,
+                0
+              ],
+              [
+                0,
+                182
+              ]
+            ],
+            "accuracy": 1.0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "roc_auc": 1.0,
+            "pr_auc": 0.9999999999999999,
+            "average_precision": 0.9999999999999999,
+            "brier": 0.003609313563437547
+          },
+          "UNUSUAL_UNITS": {
+            "support": 307,
+            "confusion_matrix": [
+              [
+                1193,
+                0
+              ],
+              [
+                0,
+                307
+              ]
+            ],
+            "accuracy": 1.0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "roc_auc": 0.9999999999999999,
+            "pr_auc": 1.0,
+            "average_precision": 1.0,
+            "brier": 0.003285620296313604
+          },
+          "DUPLICATE_SERVICE": {
+            "support": 232,
+            "confusion_matrix": [
+              [
+                1268,
+                0
+              ],
+              [
+                0,
+                232
+              ]
+            ],
+            "accuracy": 1.0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "roc_auc": 1.0,
+            "pr_auc": 1.0,
+            "average_precision": 1.0,
+            "brier": 0.00014419604599883817
+          },
+          "AUTHORIZATION": {
+            "support": 414,
+            "confusion_matrix": [
+              [
+                1086,
+                0
+              ],
+              [
+                1,
+                413
+              ]
+            ],
+            "accuracy": 0.9993333333333333,
+            "precision": 1.0,
+            "recall": 0.9975845410628019,
+            "f1": 0.9987908101571947,
+            "roc_auc": 0.9999955516409996,
+            "pr_auc": 0.9999883732253428,
+            "average_precision": 0.9999883872166481,
+            "brier": 0.00473259650989088
+          },
+          "DOCUMENTATION": {
+            "support": 466,
+            "confusion_matrix": [
+              [
+                1034,
+                0
+              ],
+              [
+                0,
+                466
+              ]
+            ],
+            "accuracy": 1.0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "roc_auc": 1.0,
+            "pr_auc": 1.0,
+            "average_precision": 1.0,
+            "brier": 0.006821688097098082
+          },
+          "RATE_COVERAGE": {
+            "support": 238,
+            "confusion_matrix": [
+              [
+                1262,
+                0
+              ],
+              [
+                0,
+                238
+              ]
+            ],
+            "accuracy": 1.0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "roc_auc": 0.9999999999999999,
+            "pr_auc": 1.0,
+            "average_precision": 1.0,
+            "brier": 0.000587675021299054
+          }
+        },
+        "fit_seconds": 12.403901300000143
+      },
+      "denial_risk": {
+        "support": 411,
+        "confusion_matrix": [
+          [
+            710,
+            379
+          ],
+          [
+            138,
+            273
+          ]
+        ],
+        "accuracy": 0.6553333333333333,
+        "precision": 0.4187116564417178,
+        "recall": 0.6642335766423357,
+        "f1": 0.5136406396989652,
+        "roc_auc": 0.7059647570596475,
+        "pr_auc": 0.4756080412192285,
+        "average_precision": 0.47700126985400115,
+        "brier": 0.1772562088415457,
+        "fit_seconds": 7.989412199999606
+      }
+    }
+  },
+  "test": {
+    "compatibility": {
+      "subset_accuracy": 0.488,
+      "micro_f1": 0.8729354047424366,
+      "macro_f1": 0.9408708475017423,
+      "labels": {
+        "CODE_COMPATIBILITY": {
+          "support": 580,
+          "confusion_matrix": [
+            [
+              261,
+              659
+            ],
+            [
+              93,
+              487
+            ]
+          ],
+          "accuracy": 0.49866666666666665,
+          "precision": 0.424956369982548,
+          "recall": 0.8396551724137931,
+          "f1": 0.5643105446118193,
+          "roc_auc": 0.6291229385307346,
+          "pr_auc": 0.5199542861776053,
+          "average_precision": 0.5210530382714565,
+          "brier": 0.22633910611432842
+        },
+        "MISSING_MODIFIER": {
+          "support": 384,
+          "confusion_matrix": [
+            [
+              1116,
+              0
+            ],
+            [
+              8,
+              376
+            ]
+          ],
+          "accuracy": 0.9946666666666667,
+          "precision": 1.0,
+          "recall": 0.9791666666666666,
+          "f1": 0.9894736842105263,
+          "roc_auc": 0.9998529905913979,
+          "pr_auc": 0.9995850291078233,
+          "average_precision": 0.9995855541601654,
+          "brier": 0.012661999516100404
+        },
+        "MODIFIER_COMBINATION": {
+          "support": 164,
+          "confusion_matrix": [
+            [
+              1336,
+              0
+            ],
+            [
+              0,
+              164
+            ]
+          ],
+          "accuracy": 1.0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "roc_auc": 1.0,
+          "pr_auc": 1.0,
+          "average_precision": 1.0,
+          "brier": 0.0010769120083733512
+        },
+        "UNUSUAL_UNITS": {
+          "support": 303,
+          "confusion_matrix": [
+            [
+              1184,
+              13
+            ],
+            [
+              2,
+              301
+            ]
+          ],
+          "accuracy": 0.99,
+          "precision": 0.9585987261146497,
+          "recall": 0.9933993399339934,
+          "f1": 0.9756888168557536,
+          "roc_auc": 0.9992665933259992,
+          "pr_auc": 0.997033010194505,
+          "average_precision": 0.9970380535153052,
+          "brier": 0.01717455275458675
+        },
+        "DUPLICATE_SERVICE": {
+          "support": 241,
+          "confusion_matrix": [
+            [
+              1259,
+              0
+            ],
+            [
+              0,
+              241
+            ]
+          ],
+          "accuracy": 1.0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "roc_auc": 1.0,
+          "pr_auc": 1.0,
+          "average_precision": 1.0,
+          "brier": 6.591665161991576e-05
+        },
+        "AUTHORIZATION": {
+          "support": 399,
+          "confusion_matrix": [
+            [
+              1100,
+              1
+            ],
+            [
+              1,
+              398
+            ]
+          ],
+          "accuracy": 0.9986666666666667,
+          "precision": 0.9974937343358395,
+          "recall": 0.9974937343358395,
+          "f1": 0.9974937343358395,
+          "roc_auc": 0.9999749601068976,
+          "pr_auc": 0.9999301121970882,
+          "average_precision": 0.9999302007861701,
+          "brier": 0.00826433174042949
+        },
+        "DOCUMENTATION": {
+          "support": 447,
+          "confusion_matrix": [
+            [
+              1053,
+              0
+            ],
+            [
+              0,
+              447
+            ]
+          ],
+          "accuracy": 1.0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "roc_auc": 1.0,
+          "pr_auc": 1.0,
+          "average_precision": 1.0,
+          "brier": 0.00019288164281725477
+        },
+        "RATE_COVERAGE": {
+          "support": 255,
+          "confusion_matrix": [
+            [
+              1245,
+              0
+            ],
+            [
+              0,
+              255
+            ]
+          ],
+          "accuracy": 1.0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "roc_auc": 1.0,
+          "pr_auc": 0.9999999999999999,
+          "average_precision": 0.9999999999999999,
+          "brier": 3.2276383772894886e-05
+        }
+      }
+    },
+    "denial_risk": {
+      "support": 375,
+      "confusion_matrix": [
+        [
+          619,
+          506
+        ],
+        [
+          76,
+          299
+        ]
+      ],
+      "accuracy": 0.612,
+      "precision": 0.37142857142857144,
+      "recall": 0.7973333333333333,
+      "f1": 0.5067796610169492,
+      "roc_auc": 0.7213748148148148,
+      "pr_auc": 0.46104447203397547,
+      "average_precision": 0.462774209743644,
+      "brier": 0.16569747064451126
+    },
+    "bands": {
+      "LOW": {
+        "rows": 501,
+        "denied": 49
+      },
+      "MEDIUM": {
+        "rows": 194,
+        "denied": 27
+      },
+      "HIGH": {
+        "rows": 805,
+        "denied": 299
+      }
+    }
+  },
+  "mean_inference_ms": {
+    "compatibility": 5.218175999998493,
+    "denial_risk": 2.4651790000007168
+  }
+}

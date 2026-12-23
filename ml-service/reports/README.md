@@ -1,3 +1,3 @@
 # Evaluation reports
 
-Reserved for local aggregate evaluation reports. No model scores exist yet. Future reports should identify the data and model versions, split strategy, class distribution, thresholds, metrics, limitations and approval status. Do not include row-level inputs or credentials.
+[Summary](evaluation.md) and [aggregate metrics](evaluation.json) are the two allowed generated reports. The JSON contains split counts, undefined metrics as null, validation comparisons, selected thresholds, final per-label metrics, confusion matrices and timings. No row-level data or credentials are included. Regeneration changes measured timings and the digest referenced by local model manifests.

@@ -1,1 +1,1 @@
-"""Reserved for the separately approved training workflow."""
+"""Reproducible synthetic simulation, model fitting and release verification."""

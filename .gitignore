@@ -55,4 +55,6 @@ ml-service/data/*
 !ml-service/data/README.md
 ml-service/reports/*
 !ml-service/reports/README.md
+!ml-service/reports/evaluation.json
+!ml-service/reports/evaluation.md
 ml-service/secrets/
