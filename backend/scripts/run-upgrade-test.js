@@ -228,7 +228,7 @@ async function main() {
     }));
     console.log('[step5-pre-migration]', JSON.stringify({ preCounts, preUserCount: preUserFingerprints.length }));
 
-    // Step 6: apply both forward migrations on this dedicated upgrade target.
+    // Step 6: apply forward migrations on this dedicated upgrade target.
     runPrisma(['migrate', 'deploy'], env, BACKEND_ROOT);
     const upgraded = assess(await readCatalog(prisma, guard.databaseName));
     assertCompatible(upgraded);
@@ -448,7 +448,8 @@ async function main() {
       "SELECT COUNT(*)::int AS c FROM information_schema.columns WHERE table_schema='public' AND table_name='users' AND column_name='token_version'"
     );
     assertCompatible(assess(await readCatalog(prisma, guard.databaseName)));
-    if (finalMigCount !== 3 || finalTokenCols[0].c !== 1 || !idempOut.includes('No pending migrations to apply')) {
+    if (finalMigCount !== require('./database-contract').migrations.length ||
+        finalTokenCols[0].c !== 1 || !idempOut.includes('No pending migrations to apply')) {
       throw new Error('Upgrade idempotency failed');
     }
     console.log(

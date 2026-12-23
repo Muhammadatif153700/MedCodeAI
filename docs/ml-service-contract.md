@@ -114,11 +114,25 @@ All controlled inference errors use `{code, message}` without raw inputs, stack 
 | 500 | `INFERENCE_FAILED` | Predictor execution failed |
 | 500 | `INVALID_MODEL_RESPONSE` | Predictor output violated its contract |
 
-## Future Express integration (separate approval)
+## Express integration — UC-20 and UC-21
 
-The current `validation.service.js` posts `{text}` to `ML_API_URL` and expects `cpt_codes` and `icd10_codes`. Changing the URL alone cannot integrate these endpoints. No legacy `/predict` shim is provided. Keep the public Express route, replace the internal client with two typed calls, bound timeouts, validate responses and disable redirects. Keep model calls outside database transactions.
+Use `POST /api/v1/validation/process-encounter` with the normal Express user JWT and `{"encounterId":10}`. Existing `ADMIN`, `CODER` and `BILLING_SPECIALIST` access remains. Legacy `rawText` is stripped. An optional `placeOfService` must match the saved value during validation; a mismatch returns 409. The API reads approved items, record existence and the current estimate itself. Client-supplied predictions, review states and patient data never become inference features.
 
-1. **UC-20:** Project reviewed preflight inputs. On model unavailability, timeout or a classified inference failure, run deterministic validation, persist and return an explicit `RULE_ONLY` mode, reason and visible warning. Do not silently mask authorization failures, malformed requests, database errors or stale snapshots. Recheck the current snapshot and status inside the existing serializable transaction before persistence.
-2. **Mandatory rules:** Payer, date, code-pair, modifier and unit rules remain authoritative. ML cannot clear a failed rule, pending review, high-risk block or stale evidence. Keep deterministic risk findings and audit events. An empty prediction cannot approve a claim.
-3. **UC-21:** Commit validation and deterministic findings before the independent risk call. On failure preserve the run, mark risk inference unavailable, omit probability and allow a controlled retry. Never substitute a low-risk score. On success recheck latest run ID, snapshot hash and other inference inputs before attaching results; discard late or superseded results. Decide explicitly how pending/unavailable risk affects `markValidated` and billing before enabling integration.
-4. Review any required storage changes separately. Retain existing encounter transitions, reviewed-form checks, audit ownership and submission decisions in Express. The Python service cannot change claim state.
+The successful Express envelope includes the following `data` fields:
+
+| Field | Meaning |
+| --- | --- |
+| `validation.runId`, `snapshotHash`, `overallStatus`, `modelVersion`, `results` | Existing deterministic decision, version and scoped results. `FAILED` always wins. |
+| `validation.mode` | `RULES_AND_ML` or `RULE_ONLY` for the compatibility step. |
+| `denialRisks` | Existing deterministic risks; each has `source: "DETERMINISTIC"`. A deterministic LOW conveys no model estimate. |
+| `mlSuggestions`, `mlDenialRisk` | Independent objects with `status: "AVAILABLE"` plus the corresponding v1 response above, or `{"status":"UNAVAILABLE","reason":"..."}`. The legacy code-generation arrays are retired. |
+| `warnings` | `RULE_ONLY`, `RISK_UNAVAILABLE` and/or `ML_REVIEW_REQUIRED`. Display them even when HTTP is 200. |
+| `reviewRequired`, `reviewed` | ML review state, independent of required code review, mandatory edits and billing prerequisites. |
+| `financialEstimate`, `encounterStatus`, `lifecycleUpdated` | Existing estimate and encounter transition information. |
+
+Failures distinguish `NOT_CONFIGURED`, `UNSUPPORTED_INPUT`, `AUTH_FAILED`, `INVALID_REQUEST`, `TIMEOUT`, `MODEL_NOT_READY`, `INVALID_RESPONSE` and `SERVICE_UNAVAILABLE`. Unsupported reviewed codes or missing required structured features trigger a local fallback without sending partial inputs. Explicit authentication failures concern the private service; Express authentication and authorization errors still reject the public request. Database and audit errors propagate.
+
+1. **UC-20:** Call `/v1/validate` outside a transaction. Recheck latest run, encounter status, canonical hash and both optional indicators in a serializable transaction. Save the existing deterministic results and risks, versioned compatibility evidence, `PENDING` risk state and audits. The deterministic model version and canonical snapshot remain unchanged.
+2. **UC-21:** After commit, call `/v1/denial-risk` independently, even if compatibility failed. A second serializable transaction verifies the latest run ID, hash, status, indicators and prior evidence before a conditional update. Store either the genuine prediction or an explicit failure without a probability or level. Audit this change atomically. A stale response yields `409 CONCURRENT_MODIFICATION`; the earlier validation survives. A pending run cannot authorize billing. Repeat the ordinary request to create a new run following interruption, staleness or service recovery.
+3. **Review policy:** Any compatibility finding, unavailable model or risk above LOW requires an explicit human decision. After inspecting the findings, a billing specialist or administrator may acknowledge the latest run via the same POST with `{"encounterId":10,"reviewRunId":123}`. This records the reviewer and a `ML_EVIDENCE_REVIEWED` audit without changing the predictions. It cannot bypass failed rules, deterministic HIGH risk, pending coding, incomplete inference, stale evidence or the existing claim confirmation workflow. Unavailable predictions remain unavailable after acknowledgment. Revalidation supersedes this decision. The models cannot reject or submit claims.
+4. **Persistence prerequisite:** [Proposed migration](../backend/prisma/migrations/20261223010000_validation_ml_evidence/migration.sql) adds one nullable JSONB field, `ValidationRun.mlEvidence`. Version 1 stores mode, optional indicators, typed responses/statuses and reviewer ID. Historical null rows retain previous freshness behavior. Gates recheck record presence and rate completeness for integrated runs. Review and deploy separately before database-backed execution. See [Windows startup and verification](./phase6c-express-ml.md).

@@ -65,9 +65,9 @@ $env:ML_SERVICE_TOKEN = (& $python -c "import secrets; print(secrets.token_urlsa
 if ($LASTEXITCODE) { throw 'HTTP verification failed' }
 ```
 
-## Start locally for later Express integration
+## Start locally for Express integration
 
-Keep the approved process settings from the previous block. For a future Express client, inject the same dedicated token privately into both processes. Do not share the model pins or artifact directory with the browser.
+Keep the approved process settings from the previous block. The [two-service PowerShell instructions](../docs/phase6c-express-ml.md) use a single temporary token shared only by the server processes.
 
 ```powershell
 & $python -m app.main
@@ -106,4 +106,4 @@ foreach ($path in 'validate','denial-risk') {
 }
 ```
 
-`/health` should return 200. `/ready` returns 200 with both trusted predictors and authentication configured, or 503 on a fresh checkout. OpenAPI JSON is at `/openapi.json`. Valid authenticated requests return `503 MODEL_NOT_READY` if their own slot is unavailable. Express still uses `{text}` and cannot consume this structured contract by changing its URL alone. Preserve mandatory validation failures, UC-20 visible rule-only mode and UC-21 independent risk failure handling during future integration.
+`/health` should return 200. `/ready` returns 200 with both trusted predictors and authentication configured, or 503 on a fresh checkout. OpenAPI JSON is at `/openapi.json`. Valid authenticated requests return `503 MODEL_NOT_READY` if their own slot is unavailable. Express uses both structured endpoints independently and preserves deterministic decisions. See [UC-20/21](../docs/ml-service-contract.md) for the public response and review policy.

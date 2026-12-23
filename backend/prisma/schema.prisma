@@ -425,6 +425,8 @@ model ValidationRun {
   encounterId   Int              @map("encounter_id")
   snapshotHash  String           @map("snapshot_hash")
   snapshotJson  Json             @map("snapshot_json")
+  // Versioned advisory evidence; historical deterministic runs retain NULL.
+  mlEvidence    Json?            @map("ml_evidence")
   overallStatus ValidationStatus @map("overall_status")
   modelVersion  String           @default("deterministic-v2.0") @map("model_version")
   createdAt     DateTime         @default(now()) @map("created_at")

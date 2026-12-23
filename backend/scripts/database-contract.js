@@ -7,6 +7,7 @@ const migrations = [
   '20261125000000_init',
   '20261127000000_phase9b_security_hardening',
   '20261223000000_validation_freshness',
+  '20261223010000_validation_ml_evidence',
 ];
 const onDisk = fs.readdirSync(directory, { withFileTypes: true })
   .filter(entry => entry.isDirectory() || entry.isSymbolicLink()).map(entry => entry.name).sort();
@@ -56,6 +57,7 @@ function contract(stage) {
     'denial_risks.created_at': timestamp,
   };
   for (const [key, spec] of Object.entries(phase3)) columns[key] = stage >= 3 ? spec : null;
+  columns['validation_runs.ml_evidence'] = stage >= 4 ? ['jsonb', true] : null;
   return { tables, constraints, indexes, columns };
 }
 
@@ -124,7 +126,7 @@ function assess({ identity, tables, history, columns, constraints, indexes }) {
       problems.push('validation_runs_pkey');
     }
   }
-  const state = problems.length ? 'DRIFT' : ['EMPTY', 'INITIAL', 'PRE_FRESHNESS', 'CURRENT'][stage];
+  const state = problems.length ? 'DRIFT' : ['EMPTY', 'INITIAL', 'PRE_FRESHNESS', 'PRE_ML', 'CURRENT'][stage];
   return {
     database: identity.db, state, applicationTables: app.length, totalTables: tables.length,
     applied, pending: migrations.filter(name => !applied.some(m => m.name === name && m.valid)),
@@ -135,7 +137,7 @@ function assess({ identity, tables, history, columns, constraints, indexes }) {
 }
 
 function assertCompatible(report, requireCurrent = true) {
-  const allowed = requireCurrent ? ['CURRENT'] : ['EMPTY', 'INITIAL', 'PRE_FRESHNESS', 'CURRENT'];
+  const allowed = requireCurrent ? ['CURRENT'] : ['EMPTY', 'INITIAL', 'PRE_FRESHNESS', 'PRE_ML', 'CURRENT'];
   if (!allowed.includes(report.state)) {
     throw new Error('Database schema verification failed');
   }

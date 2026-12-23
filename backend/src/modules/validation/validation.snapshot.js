@@ -355,6 +355,20 @@ async function getValidationFreshness(dbClient, encounterId, preloaded = {}) {
     return { state: 'HIGH_RISK', run, results, denialRisks, ...current };
   }
 
+  if (run.mlEvidence != null) {
+    // Load lazily: the reimbursement estimator uses dateOnly from this module.
+    const { evidenceSchema, needsReview } = require('./validation.ml');
+    const { context, sameIndicators } = require('./validation.context');
+    const parsed = evidenceSchema.safeParse(run.mlEvidence);
+    if (!parsed.success || parsed.data.risk.status === 'PENDING' || needsReview(parsed.data)) {
+      return { state: 'INCOMPLETE', run, results, denialRisks, ...current };
+    }
+    const { indicators } = await context(dbClient, current);
+    if (!sameIndicators(indicators, parsed.data.indicators)) {
+      return { state: 'STALE', run, results, denialRisks, ...current };
+    }
+  }
+
   return { state: 'FRESH', run, results, denialRisks, ...current };
 }
 

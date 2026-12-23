@@ -1,5 +1,3 @@
-process.env.ML_API_URL = process.env.ML_API_URL || 'http://localhost:8000/predict';
-
 const axios = require('axios');
 
 jest.mock('axios');
@@ -150,7 +148,7 @@ describe('Integration: KAN-6 Payers, Validation & Lifecycle (Real PostgreSQL, Mo
     const patient = await prisma.patient.findFirst();
     const provider = await prisma.provider.findFirst();
     const plan = await prisma.insurancePlan.findFirst();
-    const icd = await prisma.icd10Code.findFirst();
+    const icd = await prisma.icd10Code.findUniqueOrThrow({ where: { code: 'SYN-ICD-001' } });
 
     const enc = await prisma.encounter.create({
       data: {
@@ -201,37 +199,22 @@ describe('Integration: KAN-6 Payers, Validation & Lifecycle (Real PostgreSQL, Mo
     });
     tracker.codingSuggestionIds.push(sug.id);
 
-    const { env } = require('../../src/config/env');
-    const prevMlUrl = env.ML_API_URL;
-    // Test with mocked ML HTTP response when ML_API_URL is configured
-    const mutableEnvDescriptor = Object.getOwnPropertyDescriptor(env, 'ML_API_URL');
-    if (mutableEnvDescriptor && mutableEnvDescriptor.writable) {
-      env.ML_API_URL = 'http://localhost:8000/predict';
-    }
-    try {
-      if (!env.ML_API_URL) {
-        // env is frozen; verify controlled 503 ML_SERVICE_UNAVAILABLE when unconfigured
-        const unconf = await request(app)
-          .post('/api/v1/validation/process-encounter')
-          .set('Authorization', `Bearer ${billingToken}`)
-          .send({ encounterId: enc.id, rawText: 'Patient presents with chronic hypertension.' });
-        expect(unconf.status).toBe(503);
-        expect(unconf.body.error.code).toBe('ML_SERVICE_UNAVAILABLE');
-      } else {
-        axios.post.mockResolvedValueOnce({
-          data: { cpt_codes: [{ code: 'SYN-CPT-002' }], icd10_codes: [{ code: icd.code }] },
-        });
-        const okRes = await request(app)
-          .post('/api/v1/validation/process-encounter')
-          .set('Authorization', `Bearer ${billingToken}`)
-          .send({ encounterId: enc.id, rawText: 'Patient presents with chronic hypertension.' });
-        expect(okRes.status).toBe(200);
-        expect(okRes.body.data.encounterStatus).toBe('VALIDATED');
-      }
-    } finally {
-      if (mutableEnvDescriptor && mutableEnvDescriptor.writable) {
-        env.ML_API_URL = prevMlUrl;
-      }
-    }
+    axios.post.mockResolvedValueOnce({ status: 200, data: {
+      schema_version: '1.0', model_version: 'fixture-compatibility', findings: [],
+    } }).mockResolvedValueOnce({ status: 200, data: {
+      schema_version: '1.0', model_version: 'fixture-risk', denial_probability: 0.1,
+      risk_level: 'LOW', contributing_factors: [], recommended_actions: [],
+    } });
+    const okRes = await request(app)
+      .post('/api/v1/validation/process-encounter')
+      .set('Authorization', `Bearer ${billingToken}`)
+      .send({ encounterId: enc.id }).expect(200);
+    expect(okRes.body.data.encounterStatus).toBe('VALIDATED');
+    const run = await prisma.validationRun.findUniqueOrThrow({
+      where: { id: okRes.body.data.validation.runId },
+    });
+    expect(run.mlEvidence).toMatchObject({
+      mode: 'RULES_AND_ML', risk: { status: 'AVAILABLE', denial_probability: 0.1 },
+    });
   });
 });

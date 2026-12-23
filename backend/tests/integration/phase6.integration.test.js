@@ -123,8 +123,15 @@ test('review, failed validation, revalidation, stale evidence, submission and sc
     await api('REVIEWER', 'patch', `/coding/suggestions/${item.id}/review`, { status: 'ACCEPTED' }).expect(200);
   }
   async function validate() {
-    axios.post.mockResolvedValueOnce({ data: { cpt_codes: [], icd10_codes: [] } });
-    return (await billing('post', '/validation/process-encounter', { encounterId, rawText }).expect(200)).body.data;
+    // The unique local fixture code is outside v1. Exercise reviewed rule-only validation.
+    const result = (await billing('post', '/validation/process-encounter', { encounterId }).expect(200)).body.data;
+    expect(result.validation.mode).toBe('RULE_ONLY');
+    expect(result.mlDenialRisk).toEqual({ status: 'UNAVAILABLE', reason: 'UNSUPPORTED_INPUT' });
+    expect(axios.post).not.toHaveBeenCalled();
+    if (result.validation.overallStatus === 'FAILED') return result;
+    return (await billing('post', '/validation/process-encounter', {
+      encounterId, reviewRunId: result.validation.runId,
+    }).expect(200)).body.data;
   }
   const failed = await validate();
   expect(failed.validation.overallStatus).toBe('FAILED');

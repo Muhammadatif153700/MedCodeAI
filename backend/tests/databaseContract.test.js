@@ -14,7 +14,7 @@ function catalog(stage) {
   const constraints = expected.constraints.map(c => ({
     ...c, valid: true, definition: c.definition.replace(/ON DELETE RESTRICT\s+ON UPDATE CASCADE/, 'ON UPDATE CASCADE ON DELETE RESTRICT'),
   }));
-  if (stage === 3) constraints.push({
+  if (stage >= 3) constraints.push({
     table: 'validation_runs', name: 'validation_runs_pkey', definition: 'PRIMARY KEY (id)', valid: true,
   });
   return {
@@ -28,19 +28,21 @@ function catalog(stage) {
 }
 
 test.each([
-  [0, 'EMPTY', 0, 0], [1, 'INITIAL', 26, 27], [2, 'PRE_FRESHNESS', 26, 27], [3, 'CURRENT', 27, 28],
+  [0, 'EMPTY', 0, 0], [1, 'INITIAL', 26, 27], [2, 'PRE_FRESHNESS', 26, 27],
+  [3, 'PRE_ML', 27, 28], [4, 'CURRENT', 27, 28],
 ])('distinguishes migration stage %i and refuses premature integration', (stage, state, app, total) => {
   const report = assess(catalog(stage));
   expect(report).toMatchObject({
     state, applicationTables: app, totalTables: total, problems: [], pending: migrations.slice(stage),
   });
   expect(() => assertCompatible(report, false)).not.toThrow();
-  if (stage < 3) expect(() => assertCompatible(report)).toThrow();
+  if (stage < 4) expect(() => assertCompatible(report)).toThrow();
   else expect(() => assertCompatible(report)).not.toThrow();
 });
 
 test('current migration inventory matches Prisma models and adds the expected relationships and indexes', () => {
-  const latest = contract(3);
+  const latest = contract(4);
+  expect(latest.columns['validation_runs.ml_evidence']).toEqual(['jsonb', true]);
   expect(latest.tables.sort()).toEqual(Prisma.dmmf.datamodel.models.map(m => m.dbName).sort());
   expect(assess(catalog(3)).customConstraints).toHaveLength(5);
   expect(latest.constraints.filter(c => c.definition.startsWith('FOREIGN KEY'))).toHaveLength(34);
@@ -69,6 +71,7 @@ test.each([
   ['required audit user', c => { c.columns.find(r => r.name === 'audit_logs.user_id').nullable = false; }],
   ['required legacy run', c => { c.columns.find(r => r.name === 'denial_risks.run_id').nullable = false; }],
   ['missing modifier', c => { c.columns = c.columns.filter(r => r.name !== 'claim_edit_rules.modifier_code'); }],
+  ['missing ML evidence', c => { c.columns = c.columns.filter(r => r.name !== 'validation_runs.ml_evidence'); }],
   ['swapped index columns', c => { c.indexes.find(r => r.name.includes('snapshot_hash')).keys = 'snapshot_hash, encounter_id'; }],
   ['unvalidated check', c => { c.constraints.find(r => r.name === 'users_approved_requires_role').valid = false; }],
   ['wrong FK action', c => {
@@ -76,7 +79,7 @@ test.each([
     fk.definition = fk.definition.replace('RESTRICT', 'CASCADE');
   }],
 ])('blocks drift: %s', (_name, corrupt) => {
-  const fixture = catalog(3);
+  const fixture = catalog(4);
   corrupt(fixture);
   const report = assess(fixture);
   expect(report.state).toBe('DRIFT');

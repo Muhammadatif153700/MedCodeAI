@@ -73,16 +73,24 @@ const envSchema = z
           if (!val) return true;
           try {
             const parsed = new URL(val);
-            return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+            const loopback = ['127.0.0.1', 'localhost', '[::1]'].includes(parsed.hostname);
+            return (parsed.protocol === 'https:' || (parsed.protocol === 'http:' && loopback)) &&
+              !parsed.username && !parsed.password && !parsed.search && !parsed.hash &&
+              ['/', '/predict'].includes(parsed.pathname);
           } catch {
             return false;
           }
         },
-        { message: 'ML_API_URL must be a valid http:// or https:// URL' }
+        { message: 'Use an HTTPS origin or loopback HTTP origin without credentials or query parameters' }
       ),
     ML_API_TIMEOUT_MS: z.coerce.number().int().min(500).max(60000).default(10000),
+    ML_SERVICE_TOKEN: z.union([z.literal(''), z.string().regex(/^[!-~]{32,512}$/)]).default(''),
   })
   .superRefine((data, ctx) => {
+    if (data.ML_SERVICE_TOKEN && data.ML_SERVICE_TOKEN === data.JWT_SECRET) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['ML_SERVICE_TOKEN'],
+        message: 'Use a dedicated inference credential' });
+    }
     if (data.JWT_SECRET && data.JWT_SECRET.length < MIN_JWT_SECRET_LENGTH) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
