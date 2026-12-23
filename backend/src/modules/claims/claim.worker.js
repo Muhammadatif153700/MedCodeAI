@@ -1,4 +1,3 @@
-const { setTimeout: sleep } = require('node:timers/promises');
 const { env, assertDatabaseConfigured } = require('../../config/env');
 const { prisma, disconnectPrisma } = require('../../config/prisma');
 const { ROLES } = require('../../constants/roles');
@@ -9,7 +8,7 @@ const { positiveId } = require('./workflow');
 
 // No timers on import. A dedicated, approved billing account identifies
 // scheduled actions in the existing audit log. Skip inactive actors.
-async function pollBatch(userId) {
+async function pollBatch(userId, signal) {
   const user = await findUserByIdForAuth(positiveId.parse(userId));
   if (!user?.isActive || user.accountStatus !== 'APPROVED' || user.role?.name !== ROLES.BILLING_SPECIALIST) {
     throw new Error('A dedicated approved billing account is required.');
@@ -19,42 +18,87 @@ async function pollBatch(userId) {
   let updated = 0;
   let failed = 0;
   const take = 50;
-  while (true) {
+  while (!signal?.aborted) {
     const claims = await prisma.claim.findMany({
       where: {
         id: { gt: after }, status: { in: Object.keys(transitions) },
         externalRef: { startsWith: 'MOCK-' },
       },
-      orderBy: { id: 'asc' }, select: { id: true }, take,
+      orderBy: { id: 'asc' }, select: { id: true, status: true }, take,
     });
-    for (const { id } of claims) {
+    for (const { id, status } of claims) {
+      if (signal?.aborted) break;
       after = id;
       try {
-        await poll(id, actor);
-        updated++;
+        if (await poll(id, actor, status)) updated++;
       } catch {
         // The next pass will retry active claims. Never log a payload.
         failed++;
       }
     }
-    if (claims.length < take) return { updated, failed };
+    if (claims.length < take) break;
   }
+  return { updated, failed };
+}
+
+// One dedicated worker process. Schedule from completion so an expensive pass
+// never overlaps the next one. Stop cancels sleep and drains the current claim.
+let running = false;
+function startWorker(config = env, { once = false, report = () => {} } = {}) {
+  if (!config.CLAIM_WORKER_ENABLED) return null;
+  if (config.NODE_ENV === 'production') throw new Error('Development only');
+  if (running) throw new Error('Claim worker is already running');
+  const userId = positiveId.parse(config.CLAIM_WORKER_USER_ID);
+  const controller = new AbortController();
+  let timer;
+  let resume;
+  running = true;
+  async function run() {
+    while (!controller.signal.aborted) {
+      try {
+        const stats = await pollBatch(userId, controller.signal);
+        report(stats);
+        if (once) return stats;
+      } catch (error) {
+        if (once) throw error;
+        report({ batchFailed: true });
+      }
+      if (controller.signal.aborted) break;
+      await new Promise(resolve => {
+        resume = resolve;
+        timer = setTimeout(resolve, config.CLAIM_WORKER_INTERVAL_MS);
+      });
+    }
+  }
+  const done = run().finally(() => { running = false; });
+  return {
+    done,
+    stop() {
+      controller.abort();
+      clearTimeout(timer);
+      resume?.();
+      return done;
+    },
+  };
 }
 
 async function main() {
-  if (env.NODE_ENV === 'production') throw new Error('Development only');
+  if (!env.CLAIM_WORKER_ENABLED) return;
   assertDatabaseConfigured();
-  const userId = positiveId.parse(Number(process.argv[2]));
-  const once = process.argv[3] === '--once';
-  do {
-    const stats = await pollBatch(userId);
-    console.log('Mock claim checks', stats);
-    if (once) {
-      if (stats.failed) process.exitCode = 1;
-      return;
-    }
-    await sleep(60000);
-  } while (true);
+  const args = process.argv.slice(2);
+  const id = args.find(arg => arg !== '--once');
+  const worker = startWorker({
+    ...env, CLAIM_WORKER_USER_ID: id ? Number(id) : env.CLAIM_WORKER_USER_ID,
+  }, { once: args.includes('--once'), report: stats => console.log('Mock claim checks', stats) });
+  process.once('SIGINT', worker.stop);
+  process.once('SIGTERM', worker.stop);
+  try {
+    const stats = await worker.done;
+    if (stats?.failed) process.exitCode = 1;
+  } finally {
+    process.off('SIGINT', worker.stop);
+    process.off('SIGTERM', worker.stop);
+  }
 }
 
 if (require.main === module) {
@@ -64,4 +108,4 @@ if (require.main === module) {
   }).finally(disconnectPrisma);
 }
 
-module.exports = { pollBatch };
+module.exports = { pollBatch, startWorker };

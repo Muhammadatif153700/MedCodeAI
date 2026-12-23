@@ -108,5 +108,7 @@ router.use('/validation', validationRoutes);
 /** Medical Records & AI Coding routes (KAN-5) */
 router.use('/records', recordRoutes);
 router.use('/coding', codingRoutes);
+router.use('/chat', require('../modules/chat/chat.routes'));
+router.use('/dashboard', require('../modules/dashboard/dashboard.routes'));
 
 module.exports = router;

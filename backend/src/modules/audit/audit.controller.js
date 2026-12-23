@@ -3,12 +3,9 @@ const asyncHandler = require('../../utils/asyncHandler');
 const { sendSuccess } = require('../../utils/ApiResponse');
 const AuditService = require('./audit.service');
 
-/**
- * Planned Administrator-only audit log retrieval controller (FR-29 / UC-29).
- * Route GET /api/v1/audit-logs must remain unmounted until Phase 6 (KAN-13/KAN-14)
- * authentication and RBAC middleware are active.
- */
+// GET /api/v1/audit-logs is guarded by authenticate + authorize(ADMIN).
 const listAuditLogs = asyncHandler(async (req, res) => {
+  res.set('Cache-Control', 'no-store');
   const { items, meta } = await AuditService.list(req.query);
   return sendSuccess(res, HTTP_STATUS.OK, items, meta);
 });

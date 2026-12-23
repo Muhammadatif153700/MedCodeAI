@@ -26,7 +26,7 @@ router.use(claimRoutes);
 router.use(reportRoutes);
 ```
 
-The production application registers **66** API operations under `/api/v1`, including all 12 KAN-7 claims/reports operations. The former test-only `jest.mock('../../src/routes', ...)` wrapper has been removed from `backend/tests/kan7/workflow.test.js`; `backend/tests/kan7/routeRegistration.test.js` covers route registration, RBAC, reachability and shadowing. No changes to Prisma, migrations, middleware, shared OpenAPI, environment files or npm dependencies are included.
+The application registers **112** API operations under `/api/v1`, including 13 claims/reports operations. `backend/tests/kan7/routeRegistration.test.js` covers route registration, RBAC, reachability and shadowing.
 
 | Dependency | Required input |
 | --- | --- |
@@ -83,7 +83,7 @@ The normal path is DRAFT → VALIDATED → READY → SUBMITTED → IN_PROCESS �
 
 PENDING_INFO and REJECTED set `needsFollowUp` and a date two UTC calendar days later. The billing queue displays the flag. No emails are sent. PAID, DENIED and CLOSED stop automatic polling.
 
-For a scheduled demo on your own configured development branch, run one worker from `backend` with the numeric ID of a dedicated active approved billing user. Use `node src/modules/claims/claim.worker.js <billingUserId>` for a pass every minute or append `--once` for one pass. The worker checks the account each pass and uses its ID in the audit log. It only selects active claims with mock receipts. It never starts when the app imports the routes.
+The dedicated development worker requires `CLAIM_WORKER_ENABLED=true`. Set `CLAIM_WORKER_USER_ID` or pass the dedicated billing ID as a CLI argument. See [worker configuration and the billing-only `GET /claims/follow-up` queue](phase5-api.md#follow-up-and-audit).
 
 ## Verification before merging
 

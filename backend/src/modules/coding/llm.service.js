@@ -1,5 +1,6 @@
 const { z } = require('zod');
 const ApiError = require('../../utils/ApiError');
+const { llmConfig, localFallback } = require('../../config/llm');
 
 const code = z.object({
   code: z.string().trim().min(1).max(20),
@@ -50,31 +51,6 @@ const localSchema = obj({
     medications: arr({type:'string'},30), summary: str(4000) }),
   icd10: arr(obj(baseCode),30), cpt: arr(procedureCode,30), hcpcs: arr(procedureCode,30),
 });
-const LOCAL_ENDPOINT = 'http://127.0.0.1:11434/api/chat';
-
-function llmConfig() {
-  const provider = process.env.MEDCODE_LLM_PROVIDER || 'openai';
-  if (provider === 'ollama') {
-    return { provider, endpoint: LOCAL_ENDPOINT, model: process.env.MEDCODE_LLM_MODEL || 'qwen2.5:3b' };
-  }
-  if (provider === 'gemini') {
-    const key = process.env.MEDCODE_LLM_API_KEY || process.env.GEMINI_API_KEY;
-    const model = process.env.MEDCODE_LLM_MODEL;
-    if (!key) throw new ApiError(503, 'LLM_NOT_CONFIGURED', 'Gemini API key has not been configured');
-    if (!model || !/^gemini-[a-z0-9.-]+$/.test(model)) throw new ApiError(503, 'LLM_CONFIGURATION_ERROR', 'Choose an available Gemini model in AI Studio');
-    return { provider, key, model, endpoint: 'https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent' };
-  }
-  if (provider !== 'openai') throw new ApiError(503, 'LLM_CONFIGURATION_ERROR', 'Unsupported LLM provider');
-  const key = process.env.MEDCODE_LLM_API_KEY || process.env.OPENAI_API_KEY;
-  const endpoint = process.env.MEDCODE_LLM_URL || 'https://api.openai.com/v1/chat/completions';
-  const model = process.env.MEDCODE_LLM_MODEL || 'gpt-4o-mini';
-  if (!key) throw new ApiError(503, 'LLM_NOT_CONFIGURED', 'External LLM API key has not been configured');
-  let url;
-  try { url = new URL(endpoint); } catch { throw new ApiError(503, 'LLM_CONFIGURATION_ERROR', 'Invalid LLM URL'); }
-  if (url.protocol !== 'https:' && !(process.env.NODE_ENV === 'test' && url.protocol === 'http:'))
-    throw new ApiError(503, 'LLM_CONFIGURATION_ERROR', 'LLM URL must use HTTPS');
-  return { provider, key, endpoint: url.href, model };
-}
 
 // Only enable provider-specific options on the exact Groq API origin.
 function isGroq(config) {
@@ -127,7 +103,7 @@ function resolveEvidence(output, excerpts) {
   return output;
 }
 
-function createRequest(config, messages) {
+function createRequest(config, messages, structured) {
   const headers = { 'content-type': 'application/json' };
   if (config.provider === 'gemini') {
     headers['x-goog-api-key'] = config.key;
@@ -141,6 +117,9 @@ function createRequest(config, messages) {
       generationConfig: { temperature: 0, responseMimeType: 'application/json', maxOutputTokens: 4096 } } };
   }
   if (config.provider === 'ollama') {
+    if (structured) return { headers, body: {
+      model: config.model, stream: false, format: structured.format, messages, options: { temperature: 0 },
+    } };
     return { headers, body: {
       model: config.model, stream: false, format: localSchema,
       options: { temperature: 0 },
@@ -149,7 +128,7 @@ function createRequest(config, messages) {
     } };
   }
   headers.authorization = 'Bearer ' + config.key;
-  const strict = isGroq(config) && groqStrictModels.has(config.model);
+  const strict = !structured && isGroq(config) && groqStrictModels.has(config.model);
   const excerpts = strict ? sourceExcerpts(messages[1].content) : null;
   const response_format = strict
     ? { type: 'json_schema', json_schema: {
@@ -173,10 +152,10 @@ function createRequest(config, messages) {
   return { headers, body: { model: config.model, temperature: 0, response_format, messages: guidedMessages }, excerpts };
 }
 
-async function callProvider(messages, config) {
-  const { headers, body, excerpts } = createRequest(config, messages);
+async function callProvider(messages, config, structured) {
+  const { headers, body, excerpts } = createRequest(config, messages, structured);
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), config.provider === 'ollama' ? 180000 : 60000);
+  const timeout = setTimeout(() => controller.abort(), structured?.timeoutMs ?? (config.provider === 'ollama' ? 180000 : 60000));
   try {
     let response;
     try {
@@ -197,7 +176,7 @@ async function callProvider(messages, config) {
         ? data.candidates[0].content.parts.filter(part => !part.thought && typeof part.text === 'string').map(part => part.text).join('')
         : config.provider === 'ollama' ? data.message.content : data.choices[0].message.content;
       const raw = JSON.parse(content);
-      const parsed = resultSchema.safeParse(excerpts ? resolveEvidence(raw, excerpts) : raw);
+      const parsed = (structured?.schema ?? resultSchema).safeParse(excerpts ? resolveEvidence(raw, excerpts) : raw);
       if (!parsed.success) throw new Error('Invalid AI payload');
       return { model: config.model, output: parsed.data };
     } catch (error) {
@@ -209,11 +188,17 @@ async function callProvider(messages, config) {
 
 // One CPU inference at a time: avoids overloading 8 GB development machines.
 let localBusy = false;
-async function callLocal(messages, config) {
+async function callLocal(messages, config, structured) {
   if (localBusy) throw new ApiError(503, 'LLM_LOCAL_BUSY', 'Local model is busy; retry shortly');
   localBusy = true;
-  try { return await callProvider(messages, config); }
+  try { return await callProvider(messages, config, structured); }
   finally { localBusy = false; }
+}
+
+async function requestStructured(messages, options) {
+  const config = llmConfig();
+  const call = config.provider === 'ollama' ? callLocal : callProvider;
+  return (await call(messages, config, options)).output;
 }
 
 async function analyze(text, { allowFallback = true } = {}) {
@@ -224,10 +209,10 @@ async function analyze(text, { allowFallback = true } = {}) {
   if (config.provider === 'ollama') return callLocal(messages, config);
   try { return await callProvider(messages, config); }
   catch (error) {
-    const fallback = process.env.MEDCODE_LLM_FALLBACK_MODEL;
+    const fallback = localFallback();
     if (!allowFallback || config.provider !== 'gemini' || !fallback ||
         !['LLM_RATE_LIMITED', 'LLM_UNAVAILABLE', 'LLM_TIMEOUT'].includes(error.code)) throw error;
-    return callLocal(messages, { provider: 'ollama', model: fallback, endpoint: LOCAL_ENDPOINT });
+    return callLocal(messages, fallback);
   }
 }
 async function analyzePdf(bytes) {
@@ -247,4 +232,4 @@ async function analyzePdf(bytes) {
     ]},
   ], config);
 }
-module.exports = { analyze, analyzePdf, resultSchema, llmConfig, isGroq, SYSTEM_PROMPT, sourceExcerpts, resolveEvidence };
+module.exports = { analyze, analyzePdf, requestStructured, resultSchema, llmConfig, isGroq, SYSTEM_PROMPT, sourceExcerpts, resolveEvidence };

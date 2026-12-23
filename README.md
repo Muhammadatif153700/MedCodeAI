@@ -48,12 +48,13 @@ AI-Powered Medical Coding and Claim Validation System
 8. API Documentation & Postman (`Phase 9E`):
    - Swagger UI (dev/test): `http://localhost:5000/api-docs` (`GET /api-docs/openapi.json`)
    - OpenAPI 3.0.3 spec: `backend/docs/openapi.yaml` (`npm run docs:validate`)
-   - Registered HTTP operations: **103** under `/api/v1` (33 shared/KAN-4, 11 KAN-5, 47 KAN-6 including 45 payer/reference-management operations from `KAN-32`..`KAN-39`, 12 KAN-7 claims/reports). OpenAPI remains scoped to the 32 verified KAN-4 operations.
+   - Registered HTTP operations: **112** under `/api/v1` (33 shared/KAN-4, 11 KAN-5, 47 KAN-6, 13 claims/reports, 5 chat, 3 dashboard). OpenAPI remains scoped to the 32 verified KAN-4 operations.
+   - [Chat, dashboard, automatic follow-up and audit contracts](./docs/phase5-api.md): role permissions, response examples and configuration. The development mock-payer worker runs separately and is disabled by default. Dashboard risk counts require the Phase 3 validation schema.
    - Postman Collection & Env: `postman/MedCodeAI-KAN4.postman_collection.json`, `postman/MedCodeAI-Local.postman_environment.json`, `postman/MedCodeAI-KAN7.postman_collection.json`
    - Demonstration, CI & Teammate Guides: [docs/kan4-demonstration-guide.md](./docs/kan4-demonstration-guide.md), [docs/kan4-api-quick-reference.md](./docs/kan4-api-quick-reference.md), [docs/kan6-api-contract.md](./docs/kan6-api-contract.md), [docs/kan7-handover.md](./docs/kan7-handover.md), [docs/ci-cd-guide.md](./docs/ci-cd-guide.md), [docs/team-integration-checklist.md](./docs/team-integration-checklist.md), [docs/kan4-final-verification-report.md](./docs/kan4-final-verification-report.md), [docs/kan4-final-handover.md](./docs/kan4-final-handover.md), [docs/kan6-compatibility-repair.md](./docs/kan6-compatibility-repair.md), [docs/dependency-security-remediation.md](./docs/dependency-security-remediation.md), [docs/validation-freshness-review.md](./docs/validation-freshness-review.md)
 9. Run automated tests:
    ```bash
-   npm test                 # Run mocked unit test suites (28 suites)
+   npm test                 # Run mocked unit test suites (31 suites)
    npm run test:coverage    # Run mocked unit tests with coverage
    npm run test:integration # Run real PostgreSQL integration tests (11 test files) against .env.test
    npm run test:newman      # Run Newman Postman collection against isolated .env.test server

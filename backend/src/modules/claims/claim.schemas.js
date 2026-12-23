@@ -16,4 +16,5 @@ const list = pagination.extend({
   needsFollowUp: z.enum(['true', 'false']).transform(value => value === 'true').optional(),
 });
 
-module.exports = { form, edit, submit, appeal, list };
+const followUp = list.omit({ needsFollowUp: true, status: true });
+module.exports = { form, edit, submit, appeal, list, followUp };

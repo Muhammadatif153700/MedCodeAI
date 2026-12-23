@@ -58,6 +58,12 @@ const envSchema = z
     JWT_AUDIENCE: z.string().trim().min(1).optional().default('medcodeai-client'),
     AUTH_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(900000),
     AUTH_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(20),
+    CHAT_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(1000).default(20),
+    CHAT_LLM_TIMEOUT_MS: z.coerce.number().int().min(500).max(180000).default(30000),
+    CLAIM_WORKER_ENABLED: z.enum(['true', 'false']).default('false').transform(v => v === 'true'),
+    CLAIM_WORKER_INTERVAL_MS: z.coerce.number().int().min(1000).max(86400000).default(60000),
+    CLAIM_WORKER_USER_ID: z.preprocess(v => v === '' ? undefined : v,
+      z.coerce.number().int().positive().max(2147483647).optional()),
     ML_API_URL: z
       .string()
       .optional()

@@ -7,7 +7,7 @@ const { transaction, audit, pageOf } = require('./workflow');
 const { claimForm, fingerprint } = require('./encounter-data');
 const payer = require('./mock-payer');
 
-const needsAttention = ['PENDING_INFO', 'REJECTED'];
+const needsAttention = Object.freeze(['PENDING_INFO', 'REJECTED']);
 const latest = { orderBy: { id: 'desc' }, take: 1 };
 const conflict = (code, message) => new ApiError(HTTP.CONFLICT, code, message);
 
@@ -178,15 +178,17 @@ function submit(id, { confirmed, revision }, actor) {
   });
 }
 
-function poll(id, actor) {
+function poll(id, actor, expectedStatus) {
   return transaction(async tx => {
     const claim = await current(tx, id, Object.keys(payer.transitions));
+    if (expectedStatus && claim.status !== expectedStatus) return null;
     if (!claim.externalRef?.startsWith('MOCK-')) {
       throw conflict('MOCK_RECEIPT_REQUIRED', 'A mock payer receipt is required.');
     }
     let status;
     try {
       status = payer.checkStatus(claim);
+      if (status === claim.status) return expectedStatus ? null : get(id, tx);
       if (!payer.transitions[claim.status].includes(status)) throw new Error('Invalid payer state');
     } catch {
       throw new ApiError(HTTP.BAD_GATEWAY, 'PAYER_UNAVAILABLE', 'Status check failed. Retry later.');
@@ -197,6 +199,7 @@ function poll(id, actor) {
       DENIED: 'Mock payer denied the claim',
     };
     await change(tx, actor, claim, { status }, notes[status] || 'Mock payer status update');
+    if (expectedStatus) return { id, status };
     return get(id, tx);
   });
 }
@@ -213,4 +216,4 @@ function appeal(id, { revision, reason }, actor) {
   });
 }
 
-module.exports = { preview, prepare, edit, submit, poll, appeal, get, list };
+module.exports = { preview, prepare, edit, submit, poll, appeal, get, list, needsAttention };

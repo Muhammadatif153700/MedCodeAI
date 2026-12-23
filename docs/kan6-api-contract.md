@@ -1,6 +1,6 @@
 # MedCodeAI - KAN-6 API Inventory & Contract (`47 Mounted Operations`)
 
-> **Scope Note:** `backend/docs/openapi.yaml` still documents the 32 verified `KAN-4` operations and is intentionally **not expanded** by this work. This document inventories the 47 mounted `KAN-6` operations: 45 under `/api/v1/payers` for `KAN-32`..`KAN-39` reference management plus 2 under `/api/v1/validation`. The combined backend exposes **103 mounted `/api/v1` operations** (33 shared/KAN-4 + 11 KAN-5 + 47 KAN-6 + 12 KAN-7).
+> **Scope:** `backend/docs/openapi.yaml` covers the 32 verified KAN-4 operations. This document inventories 47 KAN-6 operations: 45 under `/api/v1/payers` for KAN-32–39 reference management and 2 under `/api/v1/validation`. See the [team checklist](team-integration-checklist.md) for the combined inventory.
 
 ---
 

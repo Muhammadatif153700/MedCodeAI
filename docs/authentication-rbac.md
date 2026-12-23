@@ -61,8 +61,12 @@
 | Reimbursement estimate (`UC-22`) | — | Yes | — | — |
 | Generate/export reports (`UC-23`/`UC-24`) | Yes | Yes | Yes | View only |
 | Auto-fill, submit claim, track status | — | Yes | — | — |
-| Domain chatbot (`UC-28`) | Yes | Yes | Yes | Yes |
+| Claim follow-up queue (`GET /claims/follow-up`) | — | Yes | — | — |
+| Domain chatbot (`UC-28`, own sessions only) | Yes | Yes | Yes | Yes |
 | View audit logs (`GET /api/v1/audit-logs`) | Yes | — | — | — |
+| [Dashboard](phase5-api.md#dashboard) (`UC-30`, shared aggregates and activity) | Yes | Yes | Yes | Yes |
+| Dashboard pending account approvals | Yes | — | — | — |
+| Dashboard claim statuses and follow-up counts | — | Yes | — | — |
 
 *`PENDING` accounts cannot access any protected endpoint. `authorize(...roles)` denies by default and has no implicit `ADMIN` bypass.*
 
