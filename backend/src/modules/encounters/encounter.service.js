@@ -3,6 +3,7 @@ const { ROLES } = require('../../constants/roles');
 const ApiError = require('../../utils/ApiError');
 const { prisma } = require('../../config/prisma');
 const { AuditService, AUDIT_ACTIONS, AUDIT_ENTITIES } = require('../audit');
+const { getValidationFreshness } = require('../validation/validation.snapshot');
 const encounterRepository = require('./encounter.repository');
 
 const SERIALIZABLE_TX = {
@@ -338,32 +339,34 @@ class EncounterService {
         );
       }
 
-      const {
-        totalValidations,
-        failedValidations,
-        acceptedSuggestions,
-        pendingSuggestions,
-      } = await encounterRepository.countValidationPrerequisites(encounterId, tx);
+      const freshness = await getValidationFreshness(tx, encounterId);
 
-      if (acceptedSuggestions < 1) {
+      if (freshness.approvedItems.length < 1) {
         throw new ApiError(
           HTTP_STATUS.BAD_REQUEST,
           'VALIDATION_PREREQUISITE_MISSING',
           'Accepted or edited coding suggestions are required before validation'
         );
       }
-      if (pendingSuggestions > 0) {
+      if (freshness.pendingReview) {
         throw new ApiError(
           HTTP_STATUS.BAD_REQUEST,
           'UNREVIEWED_SUGGESTIONS_EXIST',
           'All suggested codes must be reviewed before marking encounter validated'
         );
       }
-      if (totalValidations < 1 || failedValidations > 0) {
+      if (freshness.state === 'STALE') {
+        throw new ApiError(
+          HTTP_STATUS.CONFLICT,
+          'VALIDATION_STALE',
+          'Validation results no longer match the current encounter, coding, payer, or rule data; revalidate before marking validated'
+        );
+      }
+      if (freshness.state !== 'FRESH') {
         throw new ApiError(
           HTTP_STATUS.BAD_REQUEST,
           'VALIDATION_NOT_PASSED',
-          'Encounter must have passing validation results with zero FAILED checks'
+          'Encounter must have a fresh validation run with passing results and zero FAILED checks'
         );
       }
 

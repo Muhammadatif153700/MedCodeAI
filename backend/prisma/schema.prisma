@@ -191,6 +191,7 @@ model Encounter {
   payer             Payer              @relation(fields: [payerId], references: [id], onDelete: Restrict)
   plan              InsurancePlan      @relation(fields: [planId], references: [id], onDelete: Restrict)
   medicalRecords    MedicalRecord[]
+  validationRuns    ValidationRun[]
   validationResults ValidationResult[]
   denialRisks       DenialRisk[]
   reports           Report[]
@@ -394,34 +395,69 @@ model RateReference {
   @@map("rate_references")
 }
 
-// Standalone reference table without foreign keys per ERD Section 3.3
+// Standalone reference table without foreign keys per ERD Section 3.3.
+// Phase 3 additive columns encode rule effective/expiry dates and modifier
+// requirements. Null values on legacy rows mean "always effective / no
+// specific modifier", preserving existing data.
 model ClaimEditRule {
-  id       Int    @id @default(autoincrement())
-  ruleType String @map("rule_type")
-  codeA    String @map("code_a")
-  codeB    String @map("code_b")
-  action   String
+  id            Int       @id @default(autoincrement())
+  ruleType      String    @map("rule_type")
+  codeA         String    @map("code_a")
+  codeB         String    @map("code_b")
+  action        String
+  effectiveDate DateTime? @map("effective_date") @db.Date
+  endDate       DateTime? @map("end_date") @db.Date
+  modifierCode  String?   @map("modifier_code")
 
   @@index([codeA, codeB])
   @@map("claim_edit_rules")
 }
 
 // ============================================================================
-// MODULE 6: VALIDATION, REPORTS & CLAIMS (5 tables)
+// MODULE 6: VALIDATION, REPORTS & CLAIMS (6 tables)
 // ============================================================================
 
-model ValidationResult {
-  id           Int              @id @default(autoincrement())
-  encounterId  Int              @map("encounter_id")
-  ruleType     String           @map("rule_type")
-  status       ValidationStatus
-  message      String
-  modelVersion String?          @map("model_version")
+// Phase 3 additive run identity. A validation run snapshots the reviewed
+// coding, payer/plan, service date, applicable payer rules and claim-edit
+// rules so claim gates can prove a result still matches current data.
+model ValidationRun {
+  id            Int              @id @default(autoincrement())
+  encounterId   Int              @map("encounter_id")
+  snapshotHash  String           @map("snapshot_hash")
+  snapshotJson  Json             @map("snapshot_json")
+  overallStatus ValidationStatus @map("overall_status")
+  modelVersion  String           @default("deterministic-v2.0") @map("model_version")
+  createdAt     DateTime         @default(now()) @map("created_at")
 
-  encounter Encounter @relation(fields: [encounterId], references: [id], onDelete: Restrict)
+  encounter   Encounter          @relation(fields: [encounterId], references: [id], onDelete: Restrict)
+  results     ValidationResult[]
+  denialRisks DenialRisk[]
+
+  @@index([encounterId])
+  @@index([encounterId, snapshotHash])
+  @@index([createdAt])
+  @@map("validation_runs")
+}
+
+model ValidationResult {
+  id                 Int              @id @default(autoincrement())
+  encounterId        Int              @map("encounter_id")
+  ruleType           String           @map("rule_type")
+  status             ValidationStatus
+  message            String
+  modelVersion       String?          @map("model_version")
+  // Phase 3 additive fields. Null run_id/coding_snapshot_hash identifies a
+  // legacy row that must be revalidated before it can gate a claim.
+  runId              Int?             @map("run_id")
+  codingSnapshotHash String?          @map("coding_snapshot_hash")
+  createdAt          DateTime         @default(now()) @map("created_at")
+
+  encounter Encounter      @relation(fields: [encounterId], references: [id], onDelete: Restrict)
+  run       ValidationRun? @relation(fields: [runId], references: [id], onDelete: Restrict)
 
   @@index([encounterId])
   @@index([status])
+  @@index([runId])
   @@map("validation_results")
 }
 
@@ -431,10 +467,15 @@ model DenialRisk {
   issue             String
   riskLevel         RiskLevel @map("risk_level")
   recommendedAction String    @map("recommended_action")
+  // Phase 3 additive fields; null run_id marks a legacy/unscoped risk row.
+  runId             Int?      @map("run_id")
+  createdAt         DateTime  @default(now()) @map("created_at")
 
-  encounter Encounter @relation(fields: [encounterId], references: [id], onDelete: Restrict)
+  encounter Encounter      @relation(fields: [encounterId], references: [id], onDelete: Restrict)
+  run       ValidationRun? @relation(fields: [runId], references: [id], onDelete: Restrict)
 
   @@index([encounterId])
+  @@index([runId])
   @@index([riskLevel])
   @@map("denial_risks")
 }

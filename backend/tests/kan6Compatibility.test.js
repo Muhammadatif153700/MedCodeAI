@@ -21,7 +21,7 @@ const mockPrisma = {
   encounter: { findUnique: jest.fn(), updateMany: jest.fn() },
   validationResult: { create: jest.fn(), count: jest.fn() },
   denialRisk: { create: jest.fn() },
-  codingSuggestion: { count: jest.fn() },
+  codingSuggestion: { count: jest.fn(), findMany: jest.fn() },
   $transaction: jest.fn(),
   $queryRaw: jest.fn().mockResolvedValue([{ '?column?': 1 }]),
 };
@@ -161,7 +161,103 @@ describe('KAN-6 Compatibility & Integration Repairs (Mocked)', () => {
     expect(failRule.body.error.code).toBe('AUDIT_LOG_FAILED');
   });
 
-  test('Validation /process-encounter handles missing encounter, unconfigured/failed ML service, invalid ML payload, failed validation, incomplete coding, and lifecycle transition', async () => {
+  function makeEncounter(overrides = {}) {
+    return {
+      id: 10, patientId: 1, providerId: 1, payerId: 1, planId: 1,
+      encounterDate: new Date('2026-10-01T00:00:00.000Z'),
+      placeOfService: '11', status: 'CODING_IN_PROGRESS',
+      patient: { id: 1 }, provider: { id: 1 },
+      payer: { id: 1, name: 'Demo Payer' },
+      plan: { id: 1, payerId: 1, name: 'Standard Plan', authRequired: false },
+      ...overrides,
+    };
+  }
+
+  function makeSuggestion(id, codeType, code, reviewStatus = 'ACCEPTED', modifiers = []) {
+    return {
+      id,
+      codeType,
+      icd10Code: codeType === 'ICD10' ? code : null,
+      cptCode: codeType === 'CPT' ? code : null,
+      hcpcsCode: codeType === 'HCPCS' ? code : null,
+      units: 1,
+      reviewStatus,
+      modifiers,
+    };
+  }
+
+  function mockPreflight(encounter, suggestions, claimEditRules = [], payerRules = []) {
+    mockPrisma.encounter.findUnique.mockResolvedValueOnce(encounter);
+    mockPrisma.codingSuggestion.findMany.mockResolvedValueOnce(suggestions);
+    mockPrisma.payerRule.findMany.mockResolvedValueOnce(payerRules);
+    mockPrisma.claimEditRule.findMany.mockResolvedValueOnce(claimEditRules);
+  }
+
+  function makeProcessTx({
+    encounter = makeEncounter(),
+    suggestions = [],
+    claimEditRules = [],
+    payerRules = [],
+    rates = [],
+  } = {}) {
+    let currentStatus = encounter.status;
+    let runSeq = 1;
+    const runs = [];
+    const results = [];
+    const risks = [];
+    return {
+      encounter: {
+        findUnique: jest.fn(async () => ({ ...encounter, status: currentStatus })),
+        updateMany: jest.fn(async ({ where, data }) => {
+          if (where && where.status && where.status !== currentStatus) return { count: 0 };
+          currentStatus = data.status ?? currentStatus;
+          return { count: 1 };
+        }),
+      },
+      codingSuggestion: { findMany: jest.fn().mockResolvedValue(suggestions) },
+      payerRule: { findMany: jest.fn().mockResolvedValue(payerRules) },
+      claimEditRule: { findMany: jest.fn().mockResolvedValue(claimEditRules) },
+      validationRun: {
+        create: jest.fn(async ({ data }) => {
+          const run = { id: runSeq++, ...data, createdAt: new Date('2026-10-01T01:00:00.000Z') };
+          runs.push(run);
+          return run;
+        }),
+        findFirst: jest.fn(async () => {
+          if (!runs.length) return null;
+          const run = runs[runs.length - 1];
+          return {
+            ...run,
+            results: results.filter((row) => row.runId === run.id),
+            denialRisks: risks.filter((row) => row.runId === run.id),
+          };
+        }),
+      },
+      validationResult: {
+        create: jest.fn(async ({ data }) => {
+          const row = { id: results.length + 1, ...data };
+          results.push(row);
+          return row;
+        }),
+        count: jest.fn().mockResolvedValue(0),
+      },
+      denialRisk: {
+        create: jest.fn(async ({ data }) => {
+          const row = { id: risks.length + 1, ...data };
+          risks.push(row);
+          return row;
+        }),
+        count: jest.fn().mockResolvedValue(0),
+      },
+      rateReference: { findMany: jest.fn().mockResolvedValue(rates) },
+      auditLog: { create: jest.fn(async ({ data }) => ({ id: 500, ...data })) },
+      _runs: runs,
+      _results: results,
+      _risks: risks,
+    };
+  }
+
+  test('Validation /process-encounter handles missing encounter, ML failures, failed validation, pending review, and lifecycle transition', async () => {
     // 404 missing encounter
     const coderToken = mockUserAuth('CODER', 2);
     mockPrisma.encounter.findUnique.mockResolvedValueOnce(null);
@@ -173,13 +269,7 @@ describe('KAN-6 Compatibility & Integration Repairs (Mocked)', () => {
 
     // 503 when ML service fails / is unreachable
     const coderToken2 = mockUserAuth('CODER', 2);
-    mockPrisma.encounter.findUnique.mockResolvedValueOnce({
-      id: 10,
-      payerId: 1,
-      status: 'CODING_IN_PROGRESS',
-    });
-    mockPrisma.codingSuggestion.count.mockResolvedValueOnce(1).mockResolvedValueOnce(0);
-    mockPrisma.validationResult.count.mockResolvedValueOnce(0).mockResolvedValueOnce(0);
+    mockPreflight(makeEncounter(), []);
     axios.post.mockRejectedValueOnce(new Error('connect ECONNREFUSED'));
     const unconfMl = await request(app)
       .post('/api/v1/validation/process-encounter')
@@ -189,193 +279,181 @@ describe('KAN-6 Compatibility & Integration Repairs (Mocked)', () => {
     expect(unconfMl.body.error.code).toBe('ML_SERVICE_FAILED');
 
     // 502 when ML returns invalid payload
+    const coderToken3 = mockUserAuth('CODER', 2);
+    mockPreflight(makeEncounter(), []);
+    axios.post.mockResolvedValueOnce({ data: { unexpected: true } });
+    const badMlRes = await request(app)
+      .post('/api/v1/validation/process-encounter')
+      .set('Authorization', `Bearer ${coderToken3}`)
+      .send({ encounterId: 10, rawText: 'Patient visit clinical text' });
+    expect(badMlRes.status).toBe(502);
+
+    // Validation FAILED (DENY claim-edit conflict) -> lifecycleUpdated: false
+    const coderToken4 = mockUserAuth('CODER', 2);
+    const encodingSuggestions = [
+      makeSuggestion(1, 'ICD10', 'I10'),
+      makeSuggestion(2, 'CPT', '99213'),
+    ];
+    const denyRules = [
+      {
+        id: 1, ruleType: 'NON_PRODUCTION_BUNDLING', codeA: '99213', codeB: '',
+        action: 'DENY', effectiveDate: null, endDate: null, modifierCode: null,
+      },
+    ];
+    mockPreflight(makeEncounter(), encodingSuggestions, denyRules);
+    axios.post.mockResolvedValueOnce({
+      data: { cpt_codes: [{ code: '99213' }], icd10_codes: [{ code: 'I10' }] },
+    });
+    const failedTx = makeProcessTx({
+      encounter: makeEncounter(),
+      suggestions: encodingSuggestions,
+      claimEditRules: denyRules,
+    });
+    mockPrisma.$transaction.mockImplementationOnce(async (fn) => fn(failedTx));
+    const failedValRes = await request(app)
+      .post('/api/v1/validation/process-encounter')
+      .set('Authorization', `Bearer ${coderToken4}`)
+      .send({ encounterId: 10, rawText: 'Patient visit clinical text' });
+    expect(failedValRes.status).toBe(200);
+    expect(failedValRes.body.data.validation.overallStatus).toBe('FAILED');
+    expect(failedValRes.body.data.validation.runId).toBe(1);
+    expect(failedValRes.body.data.validation.snapshotHash).toMatch(/^[a-f0-9]{64}$/);
+    expect(failedValRes.body.data.lifecycleUpdated).toBe(false);
+    expect(failedTx.auditLog.create.mock.calls.some(([arg]) => arg.data.action === 'CLAIM_VALIDATED')).toBe(true);
+    expect(failedTx.auditLog.create.mock.calls.some(([arg]) => arg.data.action === 'DENIAL_RISK_ASSESSED')).toBe(true);
+
+    // Passing validation + unreviewed SUGGESTED suggestion -> lifecycleUpdated: false
+    const coderToken5 = mockUserAuth('CODER', 2);
+    const pendingSuggestions = [
+      makeSuggestion(1, 'ICD10', 'I10'),
+      makeSuggestion(2, 'CPT', '99213'),
+      makeSuggestion(3, 'CPT', '99999', 'SUGGESTED'),
+    ];
+    mockPreflight(makeEncounter(), pendingSuggestions);
+    axios.post.mockResolvedValueOnce({
+      data: { cpt_codes: [{ code: '99213' }], icd10_codes: [{ code: 'I10' }] },
+    });
+    const incompleteTx = makeProcessTx({
+      encounter: makeEncounter(),
+      suggestions: pendingSuggestions,
+    });
+    mockPrisma.$transaction.mockImplementationOnce(async (fn) => fn(incompleteTx));
+    const incompleteCodingRes = await request(app)
+      .post('/api/v1/validation/process-encounter')
+      .set('Authorization', `Bearer ${coderToken5}`)
+      .send({ encounterId: 10, rawText: 'Patient visit clinical text' });
+    expect(incompleteCodingRes.status).toBe(200);
+    expect(incompleteCodingRes.body.data.lifecycleUpdated).toBe(false);
+    expect(incompleteCodingRes.body.data.encounterStatus).toBe('CODING_IN_PROGRESS');
+
+    // Passing validation + all coding reviewed + no high risk -> transitions to VALIDATED
+    const billingToken = mockUserAuth('BILLING_SPECIALIST', 4);
+    const completeSuggestions = [
+      makeSuggestion(1, 'ICD10', 'I10'),
+      makeSuggestion(2, 'CPT', '99213', 'EDITED', [
+        { modifierCode: '25', reviewStatus: 'ACCEPTED' },
+      ]),
+    ];
+    const rates = [
+      {
+        id: 1, payerId: 1, code: '99213', placeOfService: '11', geoArea: '00',
+        rate: '120.00', effectiveDate: new Date('2026-01-01T00:00:00.000Z'),
+      },
+    ];
+    mockPreflight(makeEncounter(), completeSuggestions);
+    axios.post.mockResolvedValueOnce({
+      data: { cpt_codes: [{ code: '99213' }], icd10_codes: [{ code: 'I10' }] },
+    });
+    const okTx = makeProcessTx({
+      encounter: makeEncounter(),
+      suggestions: completeSuggestions,
+      rates,
+    });
+    mockPrisma.$transaction.mockImplementationOnce(async (fn) => fn(okTx));
+    const okLifecycleRes = await request(app)
+      .post('/api/v1/validation/process-encounter')
+      .set('Authorization', `Bearer ${billingToken}`)
+      .send({ encounterId: 10, rawText: 'Patient visit clinical text' });
+    expect(okLifecycleRes.status).toBe(200);
+    expect(okLifecycleRes.body.data.encounterStatus).toBe('VALIDATED');
+    expect(okLifecycleRes.body.data.lifecycleUpdated).toBe(true);
+    expect(okLifecycleRes.body.data.financialEstimate.totalAmount).toBe('120.00');
     const validationService = require('../src/modules/validation/validation.service');
-    {
-      const coderToken3 = mockUserAuth('CODER', 2);
-      mockPrisma.encounter.findUnique.mockResolvedValueOnce({
-        id: 10,
-        payerId: 1,
-        status: 'CODING_IN_PROGRESS',
-      });
-      mockPrisma.codingSuggestion.count.mockResolvedValueOnce(1).mockResolvedValueOnce(0);
-      mockPrisma.validationResult.count.mockResolvedValueOnce(0).mockResolvedValueOnce(0);
-      axios.post.mockResolvedValueOnce({ data: { unexpected: true } });
-      const badMlRes = await request(app)
-        .post('/api/v1/validation/process-encounter')
-        .set('Authorization', `Bearer ${coderToken3}`)
-        .send({ encounterId: 10, rawText: 'Patient visit clinical text' });
-      expect(badMlRes.status).toBe(502);
+    expect(validationService).toBeDefined();
+  });
 
-      // Validation FAILED (claim edit conflict) -> lifecycleUpdated: false
-      const coderToken4 = mockUserAuth('CODER', 2);
-      mockPrisma.encounter.findUnique.mockResolvedValueOnce({
-        id: 10,
-        payerId: 1,
-        placeOfService: '11',
-        status: 'CODING_IN_PROGRESS',
-      });
-      mockPrisma.codingSuggestion.count.mockResolvedValueOnce(1).mockResolvedValueOnce(0);
-      mockPrisma.validationResult.count.mockResolvedValueOnce(0).mockResolvedValueOnce(0);
-      axios.post.mockResolvedValueOnce({
-        data: { cpt_codes: [{ code: '99213' }], icd10_codes: [{ code: 'I10' }] },
-      });
-      mockPrisma.$transaction.mockImplementationOnce(async (fn) =>
-        fn({
-          encounter: {
-            findUnique: jest.fn().mockResolvedValue({
-              id: 10,
-              payerId: 1,
-              placeOfService: '11',
-              status: 'CODING_IN_PROGRESS',
-              plan: { authRequired: false },
-            }),
-          },
-          codingSuggestion: { count: jest.fn().mockResolvedValueOnce(1).mockResolvedValueOnce(0) },
-          claimEditRule: {
-            findMany: jest.fn().mockResolvedValueOnce([{ codeA: '99213', action: 'DENY' }]),
-          },
-          validationResult: {
-            create: jest.fn().mockResolvedValue({}),
-            count: jest.fn().mockResolvedValueOnce(0).mockResolvedValueOnce(0),
-          },
-          denialRisk: { create: jest.fn().mockResolvedValue({}) },
-          rateReference: { findFirst: jest.fn().mockResolvedValueOnce(null) },
-          auditLog: { create: jest.fn().mockResolvedValueOnce({ id: 20 }) },
-        })
-      );
-      const failedValRes = await request(app)
-        .post('/api/v1/validation/process-encounter')
-        .set('Authorization', `Bearer ${coderToken4}`)
-        .send({ encounterId: 10, rawText: 'Patient visit clinical text' });
-      expect(failedValRes.status).toBe(200);
-      expect(failedValRes.body.data.validation.overallStatus).toBe('FAILED');
-      expect(failedValRes.body.data.lifecycleUpdated).toBe(false);
+  test('Validation rejects mid-flight coding/encounter changes with 409 and persists no run', async () => {
+    const coderToken = mockUserAuth('CODER', 2);
+    const suggestions = [
+      makeSuggestion(1, 'ICD10', 'I10'),
+      makeSuggestion(2, 'CPT', '99213'),
+    ];
+    mockPreflight(makeEncounter(), suggestions);
+    axios.post.mockResolvedValueOnce({
+      data: { cpt_codes: [{ code: '99213' }], icd10_codes: [{ code: 'I10' }] },
+    });
+    const changedTx = makeProcessTx({
+      encounter: makeEncounter({ placeOfService: '02' }),
+      suggestions,
+    });
+    mockPrisma.$transaction.mockImplementationOnce(async (fn) => fn(changedTx));
+    const res = await request(app)
+      .post('/api/v1/validation/process-encounter')
+      .set('Authorization', `Bearer ${coderToken}`)
+      .send({ encounterId: 10, rawText: 'Patient visit clinical text' });
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe('CONCURRENT_MODIFICATION');
+    expect(changedTx._runs).toHaveLength(0);
+    expect(changedTx.auditLog.create).not.toHaveBeenCalled();
+  });
 
-      // Passing ML validation + unreviewed SUGGESTED suggestions -> lifecycleUpdated: false
-      const coderToken5 = mockUserAuth('CODER', 2);
-      mockPrisma.encounter.findUnique.mockResolvedValueOnce({
-        id: 10,
-        payerId: 1,
-        placeOfService: '11',
-        status: 'CODING_IN_PROGRESS',
-      });
-      mockPrisma.codingSuggestion.count.mockResolvedValueOnce(1).mockResolvedValueOnce(1);
-      mockPrisma.validationResult.count.mockResolvedValueOnce(0).mockResolvedValueOnce(0);
-      axios.post.mockResolvedValueOnce({
-        data: { cpt_codes: [{ code: '99213' }], icd10_codes: [{ code: 'I10' }] },
-      });
-      mockPrisma.$transaction.mockImplementationOnce(async (fn) =>
-        fn({
-          encounter: {
-            findUnique: jest.fn().mockResolvedValue({
-              id: 10,
-              payerId: 1,
-              placeOfService: '11',
-              status: 'CODING_IN_PROGRESS',
-              plan: { authRequired: false },
-            }),
-          },
-          claimEditRule: { findMany: jest.fn().mockResolvedValueOnce([]) },
-          validationResult: {
-            create: jest.fn().mockResolvedValue({}),
-            count: jest
-              .fn()
-              .mockResolvedValueOnce(0)
-              .mockResolvedValueOnce(0)
-              .mockResolvedValueOnce(1)
-              .mockResolvedValueOnce(0),
-          },
-          denialRisk: { create: jest.fn().mockResolvedValue({}) },
-          rateReference: { findFirst: jest.fn().mockResolvedValueOnce(null) },
-          codingSuggestion: {
-            count: jest
-              .fn()
-              .mockResolvedValueOnce(1)
-              .mockResolvedValueOnce(1)
-              .mockResolvedValueOnce(1)
-              .mockResolvedValueOnce(1), // 1 pending!
-          },
-          auditLog: { create: jest.fn().mockResolvedValueOnce({ id: 21 }) },
-        })
-      );
-      const incompleteCodingRes = await request(app)
-        .post('/api/v1/validation/process-encounter')
-        .set('Authorization', `Bearer ${coderToken5}`)
-        .send({ encounterId: 10, rawText: 'Patient visit clinical text' });
-      expect(incompleteCodingRes.status).toBe(200);
-      expect(incompleteCodingRes.body.data.lifecycleUpdated).toBe(false);
+  test('Reimbursement estimate endpoint is BILLING-only and returns decimal-safe itemized totals', async () => {
+    const body = {
+      payerId: 1,
+      placeOfService: '11',
+      serviceDate: '2026-10-01',
+      items: [
+        { code: '99213', codeType: 'CPT', units: 3 },
+        { code: '99214', codeType: 'CPT', units: 1 },
+      ],
+    };
+    const coderToken = mockUserAuth('CODER', 2);
+    const forbidden = await request(app)
+      .post('/api/v1/validation/reimbursement-estimate')
+      .set('Authorization', `Bearer ${coderToken}`)
+      .send(body);
+    expect(forbidden.status).toBe(403);
 
-      // Passing ML validation + all coding reviewed + 0 failed -> transitions to VALIDATED
-      const billingToken = mockUserAuth('BILLING_SPECIALIST', 4);
-      mockPrisma.encounter.findUnique.mockResolvedValueOnce({
-        id: 10,
+    const badToken = mockUserAuth('BILLING_SPECIALIST', 4);
+    const invalid = await request(app)
+      .post('/api/v1/validation/reimbursement-estimate')
+      .set('Authorization', `Bearer ${badToken}`)
+      .send({ ...body, items: [{ code: '99213', units: 0 }] });
+    expect(invalid.status).toBe(400);
+
+    const billingToken = mockUserAuth('BILLING_SPECIALIST', 4);
+    mockPrisma.rateReference.findMany.mockResolvedValueOnce([
+      {
+        id: 1,
         payerId: 1,
+        code: '99213',
         placeOfService: '11',
-        status: 'CODING_IN_PROGRESS',
-      });
-      mockPrisma.codingSuggestion.count.mockResolvedValueOnce(1).mockResolvedValueOnce(0);
-      mockPrisma.validationResult.count.mockResolvedValueOnce(0).mockResolvedValueOnce(0);
-      axios.post.mockResolvedValueOnce({
-        data: { cpt_codes: [{ code: '99213' }], icd10_codes: [{ code: 'I10' }] },
-      });
-      mockPrisma.$transaction.mockImplementationOnce(async (fn) =>
-        fn({
-          encounter: {
-            findUnique: jest
-              .fn()
-              .mockResolvedValueOnce({
-                id: 10,
-                payerId: 1,
-                placeOfService: '11',
-                status: 'CODING_IN_PROGRESS',
-                plan: { authRequired: false },
-              })
-              .mockResolvedValueOnce({
-                id: 10,
-                payerId: 1,
-                placeOfService: '11',
-                status: 'CODING_IN_PROGRESS',
-                plan: { authRequired: false },
-              })
-              .mockResolvedValueOnce({ id: 10, status: 'CODING_IN_PROGRESS' })
-              .mockResolvedValueOnce({ id: 10, status: 'VALIDATED' }),
-            updateMany: jest.fn().mockResolvedValueOnce({ count: 1 }),
-          },
-          claimEditRule: { findMany: jest.fn().mockResolvedValueOnce([]) },
-          validationResult: {
-            create: jest.fn().mockResolvedValue({}),
-            count: jest
-              .fn()
-              .mockResolvedValueOnce(0)
-              .mockResolvedValueOnce(0)
-              .mockResolvedValueOnce(1)
-              .mockResolvedValueOnce(0)
-              .mockResolvedValueOnce(1)
-              .mockResolvedValueOnce(0),
-          },
-          denialRisk: { create: jest.fn().mockResolvedValue({}) },
-          rateReference: { findFirst: jest.fn().mockResolvedValueOnce({ rate: 120, code: '99213' }) },
-          codingSuggestion: {
-            count: jest
-              .fn()
-              .mockResolvedValueOnce(1)
-              .mockResolvedValueOnce(0)
-              .mockResolvedValueOnce(1)
-              .mockResolvedValueOnce(0)
-              .mockResolvedValueOnce(1)
-              .mockResolvedValueOnce(0),
-          },
-          auditLog: { create: jest.fn().mockResolvedValue({ id: 22 }) },
-        })
-      );
-      const okLifecycleRes = await request(app)
-        .post('/api/v1/validation/process-encounter')
-        .set('Authorization', `Bearer ${billingToken}`)
-        .send({ encounterId: 10, rawText: 'Patient visit clinical text' });
-      expect(okLifecycleRes.status).toBe(200);
-      expect(okLifecycleRes.body.data.encounterStatus).toBe('VALIDATED');
-      expect(okLifecycleRes.body.data.lifecycleUpdated).toBe(true);
-      expect(validationService).toBeDefined();
-    }
+        geoArea: '00',
+        rate: '10.05',
+        effectiveDate: new Date('2026-01-01T00:00:00.000Z'),
+      },
+    ]);
+    const ok = await request(app)
+      .post('/api/v1/validation/reimbursement-estimate')
+      .set('Authorization', `Bearer ${billingToken}`)
+      .send(body);
+    expect(ok.status).toBe(200);
+    expect(ok.body.data.estimate.totalAmount).toBe('30.15');
+    expect(ok.body.data.estimate.missingRates).toEqual(['99214']);
+    expect(ok.body.data.estimate.warnings).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ code: 'MISSING_RATE', itemCode: '99214' }),
+      ])
+    );
   });
 });

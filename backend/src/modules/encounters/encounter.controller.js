@@ -21,6 +21,15 @@ const getEncounter = asyncHandler(async (req, res) => {
   return sendSuccess(res, HTTP_STATUS.OK, { encounter });
 });
 
+const closeEncounter = asyncHandler(async (req, res) => {
+  const encounter = await EncounterService.closeEncounter(req.params.id, {
+    userId: req.user.id,
+    role: req.user.role,
+    ipAddress: req.ip,
+  });
+  return sendSuccess(res, HTTP_STATUS.OK, { encounter });
+});
+
 const updateEncounter = asyncHandler(async (req, res) => {
   const encounter = await EncounterService.updateEncounter(req.params.id, req.body, {
     userId: req.user.id,
@@ -42,5 +51,6 @@ module.exports = {
   listEncounters,
   getEncounter,
   updateEncounter,
+  closeEncounter,
   deleteEncounter,
 };

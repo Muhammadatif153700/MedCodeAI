@@ -56,6 +56,8 @@
 | Run AI parsing & coding suggestions | — | — | Yes | — |
 | Review AI coding output (`UC-15`) | — | — | — | Yes |
 | Run claim validation & denial risk | *(UC-20/21)* | Yes | Yes *(validation)* | View only |
+| Reimbursement estimate (`POST /api/v1/validation/reimbursement-estimate`) | - | Yes | - | - |
+| Close encounter (`PATCH /api/v1/encounters/:id/close`) | Yes | Yes | - | - |
 | Reimbursement estimate (`UC-22`) | — | Yes | — | — |
 | Generate/export reports (`UC-23`/`UC-24`) | Yes | Yes | Yes | View only |
 | Auto-fill, submit claim, track status | — | Yes | — | — |

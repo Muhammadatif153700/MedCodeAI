@@ -23,6 +23,7 @@ function createTracker() {
   return {
     auditLogIds: [],
     codingSuggestionIds: [],
+    validationRunIds: [],
     validationResultIds: [],
     denialRiskIds: [],
     reportIds: [],
@@ -80,6 +81,22 @@ async function cleanupTracked(tracker) {
   if (tracker.denialRiskIds.length > 0) {
     await prisma.denialRisk.deleteMany({
       where: { id: { in: tracker.denialRiskIds } },
+    });
+  }
+  if (tracker.encounterIds.length > 0) {
+    await prisma.validationResult.deleteMany({
+      where: { encounterId: { in: tracker.encounterIds } },
+    });
+    await prisma.denialRisk.deleteMany({
+      where: { encounterId: { in: tracker.encounterIds } },
+    });
+    await prisma.validationRun.deleteMany({
+      where: { encounterId: { in: tracker.encounterIds } },
+    });
+  }
+  if (tracker.validationRunIds.length > 0) {
+    await prisma.validationRun.deleteMany({
+      where: { id: { in: tracker.validationRunIds } },
     });
   }
   if (tracker.reportIds.length > 0) {

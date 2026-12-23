@@ -12,7 +12,7 @@ const { authorize } = require('../../middleware/rbac.middleware');
 const { ROLES } = require('../../constants/roles');
 const { AuditService, AUDIT_ACTIONS, AUDIT_ENTITIES } = require('../audit');
 const { markValidated } = require('../encounters');
-const encounterRepository = require('../encounters/encounter.repository');
+const { MODEL_VERSION } = require('./validation.rules');
 
 const router = express.Router();
 
@@ -24,6 +24,30 @@ const processEncounterSchema = {
   }),
 };
 
+const reimbursementEstimateSchema = {
+  body: z
+    .object({
+      payerId: z.number().int().positive(),
+      planId: z.number().int().positive().nullable().optional(),
+      placeOfService: z.string().trim().length(2),
+      serviceDate: z.coerce.date({ invalid_type_error: 'serviceDate must be a valid date' }),
+      geoArea: z.string().trim().min(1).max(32).nullable().optional(),
+      items: z
+        .array(
+          z
+            .object({
+              code: z.string().trim().min(1).max(32),
+              codeType: z.enum(['ICD10', 'CPT', 'HCPCS']).optional(),
+              units: z.number().int().positive().max(1000000).optional(),
+            })
+            .strict()
+        )
+        .min(1)
+        .max(100),
+    })
+    .strict(),
+};
+
 router.post(
   '/process-encounter',
   authenticate,
@@ -32,75 +56,105 @@ router.post(
   asyncHandler(async (req, res) => {
     const { encounterId, rawText, placeOfService } = req.body;
 
-    // Pre-check encounter & coding snapshot before external ML call (never hold DB tx open over network)
-    const preEncounter = await prisma.encounter.findUnique({ where: { id: encounterId } });
-    if (!preEncounter) {
-      throw new ApiError(HTTP_STATUS.NOT_FOUND, 'ENCOUNTER_NOT_FOUND', 'Encounter not found');
-    }
-    const preSnapshot = await encounterRepository.countValidationPrerequisites(encounterId, prisma);
+    // Capture the canonical reviewed-data snapshot before the external ML call.
+    // No database transaction is held open across the network request.
+    const preflight = await validationService.loadCurrentValidationSnapshot(prisma, encounterId);
 
     const mlOutput = await validationService.analyzeMedicalText(rawText);
 
-    const outcome = await prisma.$transaction(
-      async (tx) => {
-        const encounter = await tx.encounter.findUnique({ where: { id: encounterId } });
-        if (!encounter) {
-          throw new ApiError(HTTP_STATUS.NOT_FOUND, 'ENCOUNTER_NOT_FOUND', 'Encounter not found');
-        }
-        const currentSnapshot = await encounterRepository.countValidationPrerequisites(
-          encounterId,
-          tx
-        );
-        if (
-          encounter.status !== preEncounter.status ||
-          currentSnapshot.acceptedSuggestions !== preSnapshot.acceptedSuggestions ||
-          currentSnapshot.pendingSuggestions !== preSnapshot.pendingSuggestions
-        ) {
-          throw new ApiError(
-            HTTP_STATUS.CONFLICT,
-            'CONCURRENT_MODIFICATION',
-            'Encounter or coding suggestions changed during ML analysis; please retry validation'
-          );
-        }
+    let outcome;
+    try {
+      outcome = await prisma.$transaction(
+        async (tx) => {
+          const current = await validationService.loadCurrentValidationSnapshot(tx, encounterId);
 
-        const validation = await validationService.validateClaim(encounterId, mlOutput, tx);
-        const risks = await validationService.analyzeDenialRisk(
-          encounterId,
-          validation.overallStatus,
-          mlOutput,
-          tx
-        );
-
-        const primaryCpt = mlOutput.cpt_codes[0] ? mlOutput.cpt_codes[0].code : null;
-        const estimate = primaryCpt
-          ? await validationService.getReimbursementEstimate(
-              encounter.payerId,
-              primaryCpt,
-              placeOfService || encounter.placeOfService || '11',
-              tx
-            )
-          : { found: false, amount: 0 };
-
-        await AuditService.log(
-          {
-            userId: req.user.id,
-            action: AUDIT_ACTIONS.CLAIM_VALIDATED,
-            entity: AUDIT_ENTITIES.ENCOUNTER,
-            entityId: encounterId,
-            ipAddress: req.ip,
-          },
-          { tx }
-        );
-
-        let encounterStatus = encounter.status;
-        let lifecycleUpdated = false;
-
-        if (encounter.status === 'CODING_IN_PROGRESS' && validation.overallStatus !== 'FAILED') {
-          const prereqs = await encounterRepository.countValidationPrerequisites(encounterId, tx);
           if (
-            prereqs.acceptedSuggestions >= 1 &&
-            prereqs.pendingSuggestions === 0 &&
-            prereqs.failedValidations === 0
+            current.encounterStatus !== preflight.encounterStatus ||
+            current.snapshotHash !== preflight.snapshotHash
+          ) {
+            throw new ApiError(
+              HTTP_STATUS.CONFLICT,
+              'CONCURRENT_MODIFICATION',
+              'Encounter or coding suggestions changed during ML analysis; please retry validation'
+            );
+          }
+
+          const validation = await validationService.validateClaim(
+            encounterId,
+            mlOutput,
+            tx,
+            { current }
+          );
+
+          const procedureItems = current.approvedItems
+            .filter(
+              (item) =>
+                item.code && String(item.codeType || '').toUpperCase() !== 'ICD10'
+            )
+            .map((item) => ({
+              code: item.code,
+              codeType: item.codeType,
+              units: item.units,
+            }));
+
+          const estimate = await validationService.calculateReimbursementEstimate(
+            {
+              payerId: current.encounter.payerId,
+              planId: current.encounter.planId,
+              placeOfService:
+                placeOfService || current.encounter.placeOfService || '11',
+              serviceDate: current.encounter.encounterDate,
+              items: procedureItems,
+            },
+            tx
+          );
+
+          const risks = await validationService.analyzeDenialRisk(
+            encounterId,
+            validation.overallStatus,
+            mlOutput,
+            tx,
+            {
+              runId: validation.runId,
+              snapshot: validation.snapshot,
+              validationResults: validation.results,
+              estimate,
+            }
+          );
+
+          await AuditService.log(
+            {
+              userId: req.user.id,
+              action: AUDIT_ACTIONS.CLAIM_VALIDATED,
+              entity: AUDIT_ENTITIES.ENCOUNTER,
+              entityId: encounterId,
+              ipAddress: req.ip,
+            },
+            { tx }
+          );
+
+          for (const risk of risks) {
+            await AuditService.log(
+              {
+                userId: req.user.id,
+                action: AUDIT_ACTIONS.DENIAL_RISK_ASSESSED,
+                entity: AUDIT_ENTITIES.DENIAL_RISK,
+                entityId: risk.id ?? null,
+                ipAddress: req.ip,
+              },
+              { tx }
+            );
+          }
+
+          let encounterStatus = current.encounterStatus;
+          let lifecycleUpdated = false;
+
+          if (
+            current.encounterStatus === 'CODING_IN_PROGRESS' &&
+            validation.overallStatus !== 'FAILED' &&
+            current.approvedItems.length >= 1 &&
+            !current.pendingReview &&
+            !risks.some((risk) => risk.riskLevel === 'HIGH')
           ) {
             const updated = await markValidated(
               encounterId,
@@ -114,24 +168,50 @@ router.post(
             encounterStatus = updated.status;
             lifecycleUpdated = true;
           }
-        }
 
-        return {
-          mlSuggestions: mlOutput,
-          validation,
-          denialRisks: risks,
-          financialEstimate: estimate,
-          encounterStatus,
-          lifecycleUpdated,
-        };
-      },
-      { isolationLevel: 'Serializable' }
-    );
+          return {
+            mlSuggestions: mlOutput,
+            validation: {
+              runId: validation.runId,
+              snapshotHash: validation.snapshotHash,
+              modelVersion: MODEL_VERSION,
+              overallStatus: validation.overallStatus,
+              results: validation.results,
+            },
+            denialRisks: risks,
+            financialEstimate: estimate,
+            encounterStatus,
+            lifecycleUpdated,
+          };
+        },
+        { isolationLevel: 'Serializable' }
+      );
+    } catch (err) {
+      if (err && err.code === 'P2034') {
+        throw new ApiError(
+          HTTP_STATUS.CONFLICT,
+          'CONCURRENT_MODIFICATION',
+          'Concurrent encounter validation detected; please retry'
+        );
+      }
+      throw err;
+    }
 
     return sendSuccess(res, HTTP_STATUS.OK, {
       message: 'Processing complete',
       ...outcome,
     });
+  })
+);
+
+router.post(
+  '/reimbursement-estimate',
+  authenticate,
+  authorize(ROLES.BILLING_SPECIALIST),
+  validate(reimbursementEstimateSchema),
+  asyncHandler(async (req, res) => {
+    const estimate = await validationService.calculateReimbursementEstimate(req.body);
+    return sendSuccess(res, HTTP_STATUS.OK, { estimate });
   })
 );
 

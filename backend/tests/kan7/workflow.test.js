@@ -1,12 +1,15 @@
 process.env.JWT_SECRET = require('node:crypto').randomBytes(32).toString('hex');
 
 const request = require('supertest');
-const { fixture } = require('./fixtures');
+const { fixture, syncValidation } = require('./fixtures');
 const mockPrisma = {
   user: { findUnique: jest.fn() },
   encounter: { findUnique: jest.fn(), updateMany: jest.fn() },
   codingSuggestion: { findMany: jest.fn() },
   payerRule: { findMany: jest.fn() },
+  claimEditRule: { findMany: jest.fn() },
+  validationRun: { findFirst: jest.fn(), create: jest.fn() },
+  validationResult: { create: jest.fn() },
   rateReference: { findMany: jest.fn() },
   auditLog: { create: jest.fn() },
   claim: { findUnique: jest.fn(), findMany: jest.fn(), create: jest.fn(), updateMany: jest.fn(), count: jest.fn() },
@@ -35,6 +38,12 @@ beforeEach(() => {
   });
   db.codingSuggestion.findMany.mockImplementation(() => state.codes);
   db.payerRule.findMany.mockImplementation(() => state.rules);
+  db.claimEditRule.findMany.mockImplementation(() => state.claimEditRules);
+  db.validationRun.findFirst.mockImplementation(() => state.validationRun && ({
+    ...state.validationRun,
+    results: state.encounter.validationResults,
+    denialRisks: state.encounter.denialRisks,
+  }));
   db.rateReference.findMany.mockImplementation(() => state.rates);
   db.auditLog.create.mockImplementation(({ data }) => state.logs.push(data));
   db.claim.findMany.mockImplementation(({ select }) => {
@@ -208,13 +217,41 @@ describe('UC-25 and UC-26 claim preparation and submission', () => {
     const claim = await prepare();
     state.codes[1].units++;
     await submit(claim).expect(409);
-    await edit(claim, { sourceVersion: (await preview()).sourceVersion }).expect(409);
+    await api('get', formPath).expect(409);
     state.encounter.validationResults.push({ id: 2, status: 'PASSED', ruleType: 'CLAIM_EDIT', message: 'Rechecked' });
+    syncValidation(state, { newRun: true });
     const { sourceVersion } = await preview();
     const updated = (await edit(claim, { sourceVersion, billingNote: 'Reviewed' }).expect(200)).body.data.claim;
     expect(updated.formDataJson.form.codes[1].units).toBe(3);
     await submit(claim).expect(409);
     await submit(updated).expect(200);
+  });
+
+  test('a newer validation run never authorizes a claim with different codes, modifiers or units', async () => {
+    const claim = await prepare();
+    // Coding changes and is revalidated with a newer run ID. The old claim was
+    // prepared from different inputs and must not reuse the newer evidence.
+    state.codes[1].cptCode = 'SYN-CPT-002';
+    state.codes[1].modifiers = [{ modifierCode: 'SM1', reviewStatus: 'ACCEPTED' }];
+    syncValidation(state, { newRun: true });
+    expect(state.validationRun.id).toBe(2);
+    await submit(claim).expect(409);
+    expect(state.claim.status).toBe('READY');
+    expect(state.claim.externalRef).toBeUndefined();
+
+    // A tampered stored claim payload cannot smuggle different codes past the
+    // fresh validation gate: submission re-derives and persists validated data.
+    state.claim = null;
+    state.events = [];
+    const fresh = await prepare();
+    state.claim.formDataJson.form.codes[1].units = 99;
+    state.claim.formDataJson.form.codes[1].code = 'SYN-CPT-999';
+    const submitted = (await submit(fresh).expect(200)).body.data.claim;
+    expect(submitted.formDataJson.form.codes[1]).toMatchObject({
+      code: 'SYN-CPT-002',
+      units: 2,
+      modifiers: ['SM1'],
+    });
   });
 
   test('explicit confirmation, reference, history and shared encounter transition are atomic', async () => {
@@ -297,6 +334,7 @@ describe('UC-27 tracking, scheduled polling, follow-up and appeals', () => {
   test('pending authorization triggers dated follow-up and requires a response', async () => {
     state.encounter.plan.authRequired = true;
     state.encounter.validationResults[0].status = 'WARNING';
+    syncValidation(state);
     await submit(await prepare()).expect(200);
     await poll().expect(200);
     const pending = (await poll().expect(200)).body.data.claim;

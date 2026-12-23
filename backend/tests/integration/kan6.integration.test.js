@@ -59,6 +59,9 @@ describe('Integration: KAN-6 Payers, Validation & Lifecycle (Real PostgreSQL, Mo
       await prisma.denialRisk.deleteMany({
         where: { encounterId: { in: tracker.encounterIds } },
       });
+      await prisma.validationRun.deleteMany({
+        where: { encounterId: { in: tracker.encounterIds } },
+      });
     }
     await cleanupTracked(tracker);
     await disconnectPrisma();

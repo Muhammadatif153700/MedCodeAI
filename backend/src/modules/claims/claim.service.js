@@ -122,10 +122,14 @@ function edit(id, { revision, sourceVersion, ...edits }, actor) {
     const claim = await current(tx, id, ['READY', 'REJECTED', 'CORRECTED', 'PENDING_INFO'], revision);
     const snapshot = await reviewedForm(tx, claim.encounterId, sourceVersion, claim.status !== 'READY');
     // Reopening a changed form must not silently reuse the old code checks.
-    // KAN-6 has no run ID, so a new validation row is the best local evidence.
     const previous = claim.formDataJson.form;
-    if (fingerprint(previous.codes) !== fingerprint(snapshot.form.codes) &&
-        snapshot.form.validationResults.at(-1).id <= previous.validationResults.at(-1).id) {
+    const previousRunId = previous.validationRun?.id ?? null;
+    const currentRunId = snapshot.form.validationRun?.id ?? null;
+    if (
+      fingerprint(previous.codes) !== fingerprint(snapshot.form.codes) &&
+      previousRunId !== null &&
+      (!currentRunId || currentRunId <= previousRunId)
+    ) {
       throw conflict('REVALIDATION_REQUIRED', 'Revalidate the changed codes before editing this claim.');
     }
     const formDataJson = { ...claim.formDataJson, ...snapshot, ...edits };

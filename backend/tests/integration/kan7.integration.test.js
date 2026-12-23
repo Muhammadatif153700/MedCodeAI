@@ -6,6 +6,7 @@ const {
 const { startCoding, markValidated } = require('../../src/modules/encounters');
 const claims = require('../../src/modules/claims/claim.service');
 const reports = require('../../src/modules/reports/report.service');
+const { loadCurrentValidationSnapshot } = require('../../src/modules/validation/validation.snapshot');
 
 describe('KAN-7 persisted report and mock claim lifecycle', () => {
   const tracker = createTracker();
@@ -50,8 +51,27 @@ describe('KAN-7 persisted report and mock claim lifecycle', () => {
       },
     });
     tracker.aiAnalysisIds.push(analysis.id);
+    const current = await loadCurrentValidationSnapshot(prisma, encounterId);
+    const run = await prisma.validationRun.create({
+      data: {
+        encounterId,
+        snapshotHash: current.snapshotHash,
+        snapshotJson: current.snapshot,
+        overallStatus: 'PASSED',
+        modelVersion: 'deterministic-v2.0',
+      },
+    });
+    tracker.validationRunIds.push(run.id);
     const check = await prisma.validationResult.create({
-      data: { encounterId, ruleType: 'TEST', message: 'Synthetic validation', status: 'PASSED' },
+      data: {
+        encounterId,
+        runId: run.id,
+        codingSnapshotHash: current.snapshotHash,
+        ruleType: 'TEST',
+        message: 'Synthetic validation',
+        status: 'PASSED',
+        modelVersion: 'deterministic-v2.0',
+      },
     });
     tracker.validationResultIds.push(check.id);
     await markValidated(encounterId, billing);

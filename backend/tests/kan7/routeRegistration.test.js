@@ -9,6 +9,9 @@ const mockPrisma = {
   encounter: { findUnique: jest.fn(), updateMany: jest.fn(), findMany: jest.fn(), count: jest.fn() },
   codingSuggestion: { findMany: jest.fn(), count: jest.fn() },
   payerRule: { findMany: jest.fn() },
+  claimEditRule: { findMany: jest.fn() },
+  validationRun: { findFirst: jest.fn(), create: jest.fn() },
+  validationResult: { create: jest.fn() },
   rateReference: { findMany: jest.fn() },
   auditLog: { create: jest.fn() },
   claim: { findUnique: jest.fn(), findMany: jest.fn(), create: jest.fn(), updateMany: jest.fn(), count: jest.fn() },
@@ -49,6 +52,12 @@ beforeEach(() => {
   db.codingSuggestion.findMany.mockImplementation(() => state.codes);
   db.codingSuggestion.count.mockResolvedValue(state.codes.length);
   db.payerRule.findMany.mockImplementation(() => state.rules);
+  db.claimEditRule.findMany.mockImplementation(() => state.claimEditRules);
+  db.validationRun.findFirst.mockImplementation(() => state.validationRun && ({
+    ...state.validationRun,
+    results: state.encounter.validationResults,
+    denialRisks: state.encounter.denialRisks,
+  }));
   db.rateReference.findMany.mockImplementation(() => state.rates);
   db.auditLog.create.mockImplementation(({ data }) => state.logs.push(data));
   db.claim.findMany.mockImplementation(({ select }) => {
@@ -124,6 +133,8 @@ function collectOperations(layers, prefix = '') {
 }
 
 const expectedKan7Operations = [
+  'PATCH /api/v1/encounters/:id/close',
+  'POST /api/v1/validation/reimbursement-estimate',
   'GET /api/v1/encounters/:id/claim-form',
   'POST /api/v1/encounters/:id/claims',
   'GET /api/v1/claims',
@@ -139,14 +150,14 @@ const expectedKan7Operations = [
 ];
 
 describe('Production app route registration (KAN-7 integration)', () => {
-  test('mounts all expected 66 API operations without duplicates', () => {
+  test('mounts all expected 68 API operations without duplicates', () => {
     const apiLayer = app.router.stack.find(layer => layer.rawPath === '/api/v1');
     expect(apiLayer).toBeDefined();
     const operations = collectOperations(apiLayer.handle.stack, '/api/v1').map(
       operation => `${operation.method} ${operation.path}`
     );
 
-    expect(operations).toHaveLength(66);
+    expect(operations).toHaveLength(68);
     expect(new Set(operations).size).toBe(operations.length);
     expect(operations).toEqual(expect.arrayContaining(expectedKan7Operations));
   });

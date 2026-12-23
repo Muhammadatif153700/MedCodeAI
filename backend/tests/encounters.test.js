@@ -34,12 +34,80 @@ jest.mock('../src/config/prisma', () => ({
 
 const app = require('../src/app');
 const { prisma } = require('../src/config/prisma');
+const { buildValidationSnapshot } = require('../src/modules/validation/validation.snapshot');
 const {
   startCoding,
   markValidated,
   markClaimSubmitted,
   closeEncounter,
 } = require('../src/modules/encounters');
+
+function makeValidationTx({ codes, run = true, encounterStatus = 'CODING_IN_PROGRESS' } = {}) {
+  const encounter = {
+    id: 10,
+    status: encounterStatus,
+    patientId: 1,
+    providerId: 1,
+    payerId: 1,
+    planId: 1,
+    encounterDate: new Date('2026-10-14T00:00:00.000Z'),
+    placeOfService: '11',
+    payer: { id: 1, name: 'Synthetic Payer' },
+    plan: { id: 1, payerId: 1, name: 'Standard Plan', authRequired: false },
+  };
+  const suggestions = codes || [
+    {
+      id: 1,
+      codeType: 'ICD10',
+      icd10Code: 'I10',
+      units: 1,
+      reviewStatus: 'ACCEPTED',
+      modifiers: [],
+    },
+  ];
+  const { snapshot, snapshotHash } = buildValidationSnapshot({
+    encounter,
+    suggestions,
+    payerRules: [],
+    claimEditRules: [],
+  });
+  const latestRun = run
+    ? {
+        id: 1,
+        encounterId: 10,
+        snapshotHash,
+        snapshotJson: snapshot,
+        overallStatus: 'PASSED',
+        modelVersion: 'deterministic-v2.0',
+        createdAt: new Date('2026-10-14T01:00:00.000Z'),
+        results: [
+          {
+            id: 1,
+            runId: 1,
+            ruleType: 'CLAIM_EDIT',
+            status: 'PASSED',
+            message: 'All claim validation checks passed.',
+          },
+        ],
+        denialRisks: [],
+      }
+    : null;
+  let currentStatus = encounterStatus;
+  return {
+    encounter: {
+      findUnique: jest.fn(async () => ({ ...encounter, status: currentStatus })),
+      updateMany: jest.fn(async () => {
+        currentStatus = 'VALIDATED';
+        return { count: 1 };
+      }),
+    },
+    codingSuggestion: { findMany: jest.fn().mockResolvedValue(suggestions) },
+    payerRule: { findMany: jest.fn().mockResolvedValue([]) },
+    claimEditRule: { findMany: jest.fn().mockResolvedValue([]) },
+    validationRun: { findFirst: jest.fn().mockResolvedValue(latestRun) },
+    auditLog: { create: jest.fn().mockResolvedValue({ id: 100 }) },
+  };
+}
 
 function signToken(sub = '2') {
   return jwt.sign({ tv: 0 }, process.env.JWT_SECRET, {
@@ -245,19 +313,8 @@ describe('Encounters Module & Hardened Lifecycle (Phase 7 & 9B / KAN-19, F-01)',
       startCoding(10, { userId: 3, role: 'CODER' }, { tx: txMissingRec })
     ).rejects.toMatchObject({ statusCode: 400, code: 'CODING_PREREQUISITE_MISSING' });
 
-    // Failed validation blocks markValidated
-    const txFailedVal = {
-      encounter: {
-        findUnique: jest.fn().mockResolvedValueOnce({ id: 10, status: 'CODING_IN_PROGRESS' }),
-      },
-      validationResult: {
-        count: jest
-          .fn()
-          .mockResolvedValueOnce(2) // totalValidations
-          .mockResolvedValueOnce(1), // failedValidations
-      },
-      codingSuggestion: { count: jest.fn().mockResolvedValueOnce(1).mockResolvedValueOnce(0) },
-    };
+    // Legacy validation without a durable fresh run blocks markValidated until revalidated
+    const txFailedVal = makeValidationTx({ run: false });
     await expect(
       markValidated(10, { userId: 2, role: 'BILLING_SPECIALIST' }, { tx: txFailedVal })
     ).rejects.toMatchObject({ statusCode: 400, code: 'VALIDATION_NOT_PASSED' });
@@ -284,20 +341,7 @@ describe('Encounters Module & Hardened Lifecycle (Phase 7 & 9B / KAN-19, F-01)',
     ).rejects.toMatchObject({ statusCode: 409, code: 'CONCURRENT_MODIFICATION' });
 
     // Successful markValidated with caller tx and atomic audit
-    const txOkVal = {
-      encounter: {
-        findUnique: jest
-          .fn()
-          .mockResolvedValueOnce({ id: 10, status: 'CODING_IN_PROGRESS' })
-          .mockResolvedValueOnce({ id: 10, status: 'VALIDATED' }),
-        updateMany: jest.fn().mockResolvedValueOnce({ count: 1 }),
-      },
-      validationResult: {
-        count: jest.fn().mockResolvedValueOnce(1).mockResolvedValueOnce(0),
-      },
-      codingSuggestion: { count: jest.fn().mockResolvedValueOnce(2).mockResolvedValueOnce(0) },
-      auditLog: { create: jest.fn().mockResolvedValueOnce({ id: 100 }) },
-    };
+    const txOkVal = makeValidationTx();
     const validated = await markValidated(
       10,
       { userId: 2, role: 'BILLING_SPECIALIST', ipAddress: '127.0.0.1' },
@@ -307,17 +351,26 @@ describe('Encounters Module & Hardened Lifecycle (Phase 7 & 9B / KAN-19, F-01)',
     expect(txOkVal.auditLog.create).toHaveBeenCalledTimes(1);
 
     // Unreviewed SUGGESTED coding suggestions block markValidated
-    const txUnreviewed = {
-      encounter: {
-        findUnique: jest.fn().mockResolvedValueOnce({ id: 10, status: 'CODING_IN_PROGRESS' }),
-      },
-      validationResult: {
-        count: jest.fn().mockResolvedValueOnce(1).mockResolvedValueOnce(0),
-      },
-      codingSuggestion: {
-        count: jest.fn().mockResolvedValueOnce(2).mockResolvedValueOnce(1),
-      },
-    };
+    const txUnreviewed = makeValidationTx({
+      codes: [
+        {
+          id: 1,
+          codeType: 'ICD10',
+          icd10Code: 'I10',
+          units: 1,
+          reviewStatus: 'ACCEPTED',
+          modifiers: [],
+        },
+        {
+          id: 2,
+          codeType: 'CPT',
+          cptCode: '99213',
+          units: 1,
+          reviewStatus: 'SUGGESTED',
+          modifiers: [],
+        },
+      ],
+    });
     await expect(
       markValidated(10, { userId: 2, role: 'BILLING_SPECIALIST' }, { tx: txUnreviewed })
     ).rejects.toMatchObject({ statusCode: 400, code: 'UNREVIEWED_SUGGESTIONS_EXIST' });
@@ -450,6 +503,88 @@ describe('Encounters Module & Hardened Lifecycle (Phase 7 & 9B / KAN-19, F-01)',
       .set('Authorization', `Bearer ${token}`);
     expect(delOk.status).toBe(200);
     expect(delOk.body.data.deleted).toBe(true);
+  });
+
+  test('PATCH /api/v1/encounters/:id/close enforces ADMIN/BILLING RBAC and closure rules', async () => {
+    mockAuthUser('CODER');
+    const coderRes = await request(app)
+      .patch('/api/v1/encounters/10/close')
+      .set('Authorization', `Bearer ${token}`);
+    expect(coderRes.status).toBe(403);
+
+    mockAuthUser('REVIEWER');
+    const reviewerRes = await request(app)
+      .patch('/api/v1/encounters/10/close')
+      .set('Authorization', `Bearer ${token}`);
+    expect(reviewerRes.status).toBe(403);
+
+    mockAuthUser('BILLING_SPECIALIST');
+    prisma.$transaction.mockImplementationOnce(async (fn) =>
+      fn({
+        encounter: {
+          findUnique: jest.fn().mockResolvedValueOnce({ id: 10, status: 'OPEN' }),
+        },
+      })
+    );
+    const billingOpenRes = await request(app)
+      .patch('/api/v1/encounters/10/close')
+      .set('Authorization', `Bearer ${token}`);
+    expect(billingOpenRes.status).toBe(403);
+    expect(billingOpenRes.body.error.code).toBe('FORBIDDEN');
+
+    const auditCreate = jest.fn().mockResolvedValueOnce({ id: 201 });
+    mockAuthUser('ADMIN');
+    prisma.$transaction.mockImplementationOnce(async (fn) =>
+      fn({
+        encounter: {
+          findUnique: jest
+            .fn()
+            .mockResolvedValueOnce({ id: 10, status: 'OPEN' })
+            .mockResolvedValueOnce({ id: 10, status: 'CLOSED' }),
+          updateMany: jest.fn().mockResolvedValueOnce({ count: 1 }),
+        },
+        medicalRecord: { count: jest.fn().mockResolvedValueOnce(0) },
+        validationResult: { count: jest.fn().mockResolvedValueOnce(0) },
+        denialRisk: { count: jest.fn().mockResolvedValueOnce(0) },
+        report: { count: jest.fn().mockResolvedValueOnce(0) },
+        claim: { count: jest.fn().mockResolvedValueOnce(0) },
+        auditLog: { create: auditCreate },
+      })
+    );
+    const closedRes = await request(app)
+      .patch('/api/v1/encounters/10/close')
+      .set('Authorization', `Bearer ${token}`);
+    expect(closedRes.status).toBe(200);
+    expect(closedRes.body.data.encounter.status).toBe('CLOSED');
+    expect(auditCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          action: 'ENCOUNTER_UPDATED',
+          entity: 'ENCOUNTER',
+          entityId: 10,
+        }),
+      })
+    );
+
+    mockAuthUser('BILLING_SPECIALIST');
+    prisma.$transaction.mockImplementationOnce(async (fn) =>
+      fn({
+        encounter: {
+          findUnique: jest
+            .fn()
+            .mockResolvedValueOnce({ id: 10, status: 'CLAIM_SUBMITTED' })
+            .mockResolvedValueOnce({ id: 10, status: 'CLOSED' }),
+          updateMany: jest.fn().mockResolvedValueOnce({ count: 1 }),
+        },
+        claim: { count: jest.fn().mockResolvedValueOnce(0) },
+        auditLog: { create: jest.fn().mockResolvedValueOnce({ id: 202 }) },
+      })
+    );
+    const billingClosedRes = await request(app)
+      .patch('/api/v1/encounters/10/close')
+      .set('Authorization', `Bearer ${token}`);
+    expect(billingClosedRes.status).toBe(200);
+    expect(billingClosedRes.body.data.encounter.status).toBe('CLOSED');
   });
 
   test('Lists encounters with filters and rejects invalid date range', async () => {
