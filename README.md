@@ -48,14 +48,15 @@ AI-Powered Medical Coding and Claim Validation System
 8. API Documentation & Postman (`Phase 9E`):
    - Swagger UI (dev/test): `http://localhost:5000/api-docs` (`GET /api-docs/openapi.json`)
    - OpenAPI 3.0.3 spec: `backend/docs/openapi.yaml` (`npm run docs:validate`)
-   - Postman Collection & Env: `postman/MedCodeAI-KAN4.postman_collection.json`, `postman/MedCodeAI-Local.postman_environment.json`
-   - Demonstration, CI & Teammate Guides: [docs/kan4-demonstration-guide.md](./docs/kan4-demonstration-guide.md), [docs/kan4-api-quick-reference.md](./docs/kan4-api-quick-reference.md), [docs/kan6-api-contract.md](./docs/kan6-api-contract.md), [docs/ci-cd-guide.md](./docs/ci-cd-guide.md), [docs/team-integration-checklist.md](./docs/team-integration-checklist.md), [docs/kan4-final-verification-report.md](./docs/kan4-final-verification-report.md), [docs/kan4-final-handover.md](./docs/kan4-final-handover.md), [docs/kan6-compatibility-repair.md](./docs/kan6-compatibility-repair.md), [docs/dependency-security-remediation.md](./docs/dependency-security-remediation.md), [docs/validation-freshness-review.md](./docs/validation-freshness-review.md)
+   - Registered HTTP operations: **66** under `/api/v1` (32 KAN-4, 11 KAN-5, 11 KAN-6, 12 KAN-7 claims/reports)
+   - Postman Collection & Env: `postman/MedCodeAI-KAN4.postman_collection.json`, `postman/MedCodeAI-Local.postman_environment.json`, `postman/MedCodeAI-KAN7.postman_collection.json`
+   - Demonstration, CI & Teammate Guides: [docs/kan4-demonstration-guide.md](./docs/kan4-demonstration-guide.md), [docs/kan4-api-quick-reference.md](./docs/kan4-api-quick-reference.md), [docs/kan6-api-contract.md](./docs/kan6-api-contract.md), [docs/kan7-handover.md](./docs/kan7-handover.md), [docs/ci-cd-guide.md](./docs/ci-cd-guide.md), [docs/team-integration-checklist.md](./docs/team-integration-checklist.md), [docs/kan4-final-verification-report.md](./docs/kan4-final-verification-report.md), [docs/kan4-final-handover.md](./docs/kan4-final-handover.md), [docs/kan6-compatibility-repair.md](./docs/kan6-compatibility-repair.md), [docs/dependency-security-remediation.md](./docs/dependency-security-remediation.md), [docs/validation-freshness-review.md](./docs/validation-freshness-review.md)
 9. Run automated tests:
    ```bash
-   npm test                 # Run mocked unit test suites (17 suites)
+   npm test                 # Run mocked unit test suites (26 suites)
    npm run test:coverage    # Run mocked unit tests with coverage
-   npm run test:integration # Run real PostgreSQL integration tests (9 suites) against .env.test
+   npm run test:integration # Run real PostgreSQL integration tests (11 test files) against .env.test
    npm run test:newman      # Run Newman Postman collection against isolated .env.test server
    ```
 
-> **Note:** Phase 9B security & lifecycle hardening is complete locally (see [docs/phase9b-migration-guide.md](./docs/phase9b-migration-guide.md) and [docs/encounter-lifecycle-contract.md](./docs/encounter-lifecycle-contract.md)). **Security Notice:** `KAN-6` routes (`/payers/*`, `/validation/*`) remain unauthenticated (`F-03`); do not expose the combined backend publicly until secured. All medical data used in this project must be synthetic or de-identified.
+> **Note:** Phase 9B security & lifecycle hardening is complete locally (see [docs/phase9b-migration-guide.md](./docs/phase9b-migration-guide.md) and [docs/encounter-lifecycle-contract.md](./docs/encounter-lifecycle-contract.md)). **Integration Status:** The KAN-7 claims and reports routers are mounted in the production app before the generic encounters router, and the KAN-7 workflow test uses the production router. **Security Notice:** `KAN-6` routes (`/payers/*`, `/validation/*`) are protected by the shared JWT authentication and RBAC middleware; the previous `F-03` unauthenticated warning is resolved. All medical data used in this project must be synthetic or de-identified.

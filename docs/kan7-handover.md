@@ -2,7 +2,7 @@
 
 **Milestone 3 backend · Abdul Haseeb · UC-23 through UC-27**
 
-The two Express routers are ready for review. The shared application does not mount them yet. Jest mounts them in the existing app for the KAN-7 suite only. The payer is an in-process simulator. Use synthetic data throughout.
+The two Express routers are mounted in the shared application at `/api/v1`, before the generic `/encounters` router. The KAN-7 workflow test runs against the production router instead of a route mock. The payer is an in-process simulator. Use synthetic data throughout.
 
 ## Try the demo without a database
 
@@ -17,16 +17,16 @@ npm test -- --runTestsByPath tests/kan7/workflow.test.js
 
 The last command exercises JWT verification, role checks, Zod, the shared encounter transition and audit code using mocked Prisma calls. It also runs the [Postman collection](../postman/MedCodeAI-KAN7.postman_collection.json) through Newman against the app on an ephemeral loopback port. The collection generates a report, downloads its PDF, prepares and edits a claim, confirms submission and checks the status history through payment. It runs 13 requests and 39 assertions. The test closes the listener afterwards.
 
-## Integration request for the team
+## Integration status
 
-After coordination, insert these two lines in `backend/src/routes/index.js` **before** the existing `router.use('/encounters', encounterRoutes)` line. Both routers define full paths relative to `/api/v1` and apply authorization to individual routes. Mounting them first avoids a second authentication lookup on the encounter paths.
+The routers are mounted in `backend/src/routes/index.js` **before** the existing `router.use('/encounters', encounterRoutes)` line. Both routers define full paths relative to `/api/v1` and apply authorization to individual routes. Mounting them first avoids a second authentication lookup on the encounter paths.
 
 ```js
-router.use(require('../modules/claims/claim.routes'));
-router.use(require('../modules/reports/report.routes'));
+router.use(claimRoutes);
+router.use(reportRoutes);
 ```
 
-Remove the test-only `jest.mock('../../src/routes', ...)` wrapper in `backend/tests/kan7/workflow.test.js` once mounted, so it checks the production registration. Run the full suite again. No changes to Prisma, migrations, middleware, shared OpenAPI, environment files or npm dependencies are included.
+The production application registers **66** API operations under `/api/v1`, including all 12 KAN-7 claims/reports operations. The former test-only `jest.mock('../../src/routes', ...)` wrapper has been removed from `backend/tests/kan7/workflow.test.js`; `backend/tests/kan7/routeRegistration.test.js` covers route registration, RBAC, reachability and shadowing. No changes to Prisma, migrations, middleware, shared OpenAPI, environment files or npm dependencies are included.
 
 | Dependency | Required input |
 | --- | --- |
@@ -89,5 +89,5 @@ For a scheduled demo on your own configured development branch, run one worker f
 
 - Run `npm test` or `npm run test:coverage`. These commands exclude Neon integration tests.
 - Follow the [isolated test guide](integration-testing-guide.md) on a separately approved disposable Neon test branch. Keep credentials private. The guarded commands are `npm run test:integration` and `npm run test:newman`. The latter runs the existing KAN-4 collection. The two new database tests check report persistence and competing submissions.
-- Once mounted, run the KAN-7 collection manually with a local `billingToken`, `baseUrl` ending in `/api/v1` and a fresh validated synthetic `encounterId`. The generic seed alone includes unreviewed suggestions. Complete review and validation first. Pause the scheduled worker during manual polling.
+- The KAN-7 collection can be run with a local `billingToken`, `baseUrl` ending in `/api/v1` and a fresh validated synthetic `encounterId`. The generic seed alone includes unreviewed suggestions. Complete review and validation first. Pause the scheduled worker during manual polling.
 - Keep the PR in draft until the team reviews the route registration, test evidence and assumptions. No automatic merge.

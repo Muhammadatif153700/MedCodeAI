@@ -15,16 +15,7 @@ const mockPrisma = {
   $transaction: jest.fn(),
 };
 jest.mock('../../src/config/prisma', () => ({ prisma: mockPrisma }));
-// Exercise the actual app, auth, validation, error handlers and lifecycle code.
-// Mount only in this Jest suite until the shared routing change is coordinated.
-jest.mock('../../src/routes', () => {
-  const router = require('express').Router();
-  router.use(require('../../src/modules/claims/claim.routes'));
-  router.use(require('../../src/modules/reports/report.routes'));
-  router.use(jest.requireActual('../../src/routes'));
-  return router;
-});
-
+// Exercise the actual app, production router, auth, validation, error handlers and lifecycle code.
 const app = require('../../src/app');
 const { signAccessToken } = require('../../src/modules/auth/jwt.util');
 const { pollBatch } = require('../../src/modules/claims/claim.worker');

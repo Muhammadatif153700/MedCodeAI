@@ -17,6 +17,8 @@ const payersRoutes = require('../modules/payers/payers.routes');
 const validationRoutes = require('../modules/validation/validation.routes');
 const recordRoutes = require('../modules/records/records.routes');
 const codingRoutes = require('../modules/coding/coding.routes');
+const claimRoutes = require('../modules/claims/claim.routes');
+const reportRoutes = require('../modules/reports/report.routes');
 
 const router = express.Router();
 
@@ -81,6 +83,14 @@ router.get(
   authorize(ROLES.ADMIN),
   auditController.listAuditLogs
 );
+
+/**
+ * Claims & Reports routes (KAN-7).
+ * These routers define full paths relative to /api/v1 and are mounted before
+ * the generic encounters router to avoid an extra encounter auth/RBAC pass.
+ */
+router.use(claimRoutes);
+router.use(reportRoutes);
 
 /**
  * Core Medical Entity routes (KAN-17, KAN-18, KAN-19)
