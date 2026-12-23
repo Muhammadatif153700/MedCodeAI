@@ -78,16 +78,17 @@ describe('Integration: Authentication & JWT (Real PostgreSQL)', () => {
   test('Handles unknown-email, wrong-password, disabled, and rejected login rejections with audit logs', async () => {
     // Unknown email
     const unknownEmail = `${uniqueTag('unknown')}@medcodeai.test`;
+    const { _max } = await prisma.auditLog.aggregate({ _max: { id: true } });
     const unknownRes = await loginUser(unknownEmail, 'SomePassword123!');
     expect(unknownRes.status).toBe(401);
     expect(unknownRes.body.error.code).toBe('INVALID_CREDENTIALS');
 
     const unknownAudit = await prisma.auditLog.findFirst({
-      where: { userId: null, action: 'USER_LOGIN_FAILED' },
+      where: { id: { gt: _max.id ?? 0 }, userId: null, action: 'USER_LOGIN_FAILED' },
       orderBy: { id: 'desc' },
     });
     expect(unknownAudit).not.toBeNull();
-    tracker.auditLogIds.push(unknownAudit.id);
+    // Anonymous audit events carry no fixture identifier. Retain them.
 
     // Known user wrong password
     const { user: coderUser, password } = await createSyntheticUser(tracker, 'CODER');

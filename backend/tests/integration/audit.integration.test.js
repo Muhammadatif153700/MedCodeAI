@@ -45,15 +45,16 @@ describe('Integration: Audit Logging (Real PostgreSQL)', () => {
     await loginUser(coder.email, 'WrongPass#123');
 
     // Unknown-user failed login -> userId = null
-    await loginUser(`${tag}_unknown@medcodeai.test`, 'WrongPass#123');
+    const { _max } = await prisma.auditLog.aggregate({ _max: { id: true } });
+    expect((await loginUser(`${tag}_unknown@medcodeai.test`, 'WrongPass#123')).status).toBe(401);
     const nullLoginAudit = await prisma.auditLog.findFirst({
-      where: { userId: null, action: 'USER_LOGIN_FAILED' },
+      where: { id: { gt: _max.id ?? 0 }, userId: null, action: 'USER_LOGIN_FAILED' },
       orderBy: { id: 'desc' },
     });
     expect(nullLoginAudit).not.toBeNull();
     expect(nullLoginAudit.entity).toBe('USER');
     expect(nullLoginAudit.entityId).toBeNull();
-    tracker.auditLogIds.push(nullLoginAudit.id);
+    // Preserve anonymous events: the most recent row could belong to another request.
 
     // Null actor rejected for normal business mutations
     await expect(

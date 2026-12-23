@@ -16,7 +16,7 @@ The Deliverable 2 PDF text (pp. 5, 23) states *"25 tables"*, and **Figure 5 (Sec
 6. **Validation, Reports & Claims (6):** `validation_runs`, `validation_results`, `denial_risks`, `reports`, `claims`, `claim_status_history`
 7. **Chatbot (2):** `chat_sessions`, `chat_messages`
 
-The current Prisma schema defines **27 application tables** (28 with `_prisma_migrations`). The isolated test database was verified at the preceding 26-table stage in Phase 6A. See [schema stages](integration-testing-guide.md#schema-stages-and-approval-boundary) before applying `20261223000000_validation_freshness`.
+The current Prisma schema defines **27 application tables** (28 with `_prisma_migrations`). [Phase 6B verification](phase6b-postgresql-verification.md) confirmed the isolated test database reached this stage after `20261223000000_validation_freshness`. See [schema stages](integration-testing-guide.md#schema-stages-and-approval-boundary) for the expected migration history.
 
 ---
 
