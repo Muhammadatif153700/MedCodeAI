@@ -1,6 +1,6 @@
 # MedCodeAI — Backend Conventions & Team Integration Guide
 
-> **Current Status (Phase 8 / KAN-15, KAN-16):** All 13 `KAN-4` tasks (`KAN-8`–`KAN-20`) are implemented: Express 5 skeleton, Prisma 6 + Neon PostgreSQL, 26-table schema, initial migration, synthetic seed, Audit Logging, Registration/JWT/RBAC, Patients/Providers/Encounters CRUD, and User/Role/Profile Management.
+> **Database baseline:** KAN-4 introduced the initial 26 tables. The [current Prisma schema](database-schema.md) includes 27 models with the addition of `ValidationRun`. The [integration guide](integration-testing-guide.md) describes how to verify each migration stage.
 
 See [user-management-api.md](./user-management-api.md), [medical-entities-api.md](./medical-entities-api.md), [authentication-rbac.md](./authentication-rbac.md), [team-handover.md](./team-handover.md), [audit-logging.md](./audit-logging.md), [database-schema.md](./database-schema.md), and [database-contracts.md](./database-contracts.md).
 

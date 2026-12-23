@@ -1,5 +1,7 @@
 const path = require('path');
+const fs = require('fs');
 const dotenv = require('dotenv');
+const jwt = require('jsonwebtoken');
 
 const BLOCKED_DEV_ENDPOINTS = Object.freeze(['ep-mute-sunset-bixgh0vc']); // ali_dev
 
@@ -17,11 +19,19 @@ function parseEndpointAndDb(rawUrl, label) {
     throw new Error(`${label} must use postgres:// or postgresql://`);
   }
   const hostname = parsed.hostname.toLowerCase();
-  const isPooler = hostname.includes('-pooler');
-  const endpointId = hostname.replace('-pooler', '').split('.')[0];
+  const match = /^(ep-[a-z0-9-]+?)(-pooler)?\.(?:c-\d+\.)?[a-z0-9-]+\.(?:aws|azure)\.neon\.tech$/.exec(hostname);
+  if (!match || parsed.hash || !parsed.username || !parsed.password || (parsed.port && parsed.port !== '5432')) {
+    throw new Error(`${label} must specify an authenticated Neon connection`);
+  }
+  const isPooler = Boolean(match[2]);
+  const endpointId = match[1];
   const dbName = parsed.pathname.replace(/^\//, '');
-
-  return { hostname, isPooler, endpointId, dbName };
+  const options = parsed.searchParams;
+  if ([...options.keys()].some(key => !['sslmode', 'channel_binding', 'connect_timeout', 'connection_limit', 'pool_timeout', 'pgbouncer', 'schema'].includes(key)
+    || options.getAll(key).length !== 1) || (options.has('schema') && options.get('schema') !== 'public')) {
+    throw new Error(`${label} contains unsupported connection options`);
+  }
+  return { hostname, isPooler, endpointId, dbName, tls: options.get('sslmode') === 'require' };
 }
 
 /**
@@ -30,7 +40,7 @@ function parseEndpointAndDb(rawUrl, label) {
  * Never logs or returns connection strings or passwords.
  * @param {Record<string, string | undefined>} [envObj=process.env]
  */
-function assertIsolatedTestDatabase(envObj = process.env) {
+function assertIsolatedTestDatabase(envObj = process.env, { upgrade = false } = {}) {
   if (envObj.NODE_ENV !== 'test') {
     throw new Error('Integration tests require NODE_ENV=test');
   }
@@ -46,9 +56,9 @@ function assertIsolatedTestDatabase(envObj = process.env) {
     );
   }
 
-  const expectedDb = (envObj.TEST_EXPECTED_DB_NAME || 'medcodeai').trim();
-  if (!expectedDb) {
-    throw new Error('TEST_EXPECTED_DB_NAME must not be empty');
+  const expectedDb = upgrade ? 'medcodeai_upgrade_test' : 'medcodeai_test';
+  if (envObj.TEST_EXPECTED_DB_NAME !== expectedDb) {
+    throw new Error('TEST_EXPECTED_DB_NAME must explicitly name the isolated database');
   }
 
   const pooled = parseEndpointAndDb(envObj.DATABASE_URL, 'DATABASE_URL');
@@ -60,16 +70,12 @@ function assertIsolatedTestDatabase(envObj = process.env) {
   if (direct.isPooler) {
     throw new Error('DIRECT_URL must be a Neon direct (non-pooler) endpoint');
   }
-  if (pooled.endpointId !== direct.endpointId) {
+  if (pooled.endpointId !== direct.endpointId || pooled.hostname.replace('-pooler.', '.') !== direct.hostname) {
     throw new Error('DATABASE_URL and DIRECT_URL must target the same Neon endpoint');
   }
-  if (pooled.dbName !== expectedDb || direct.dbName !== expectedDb) {
-    throw new Error(`Database name mismatch: expected "${expectedDb}"`);
-  }
-
   if (
-    pooled.hostname.includes('production') ||
-    direct.hostname.includes('production') ||
+    /prod/.test(pooled.hostname) ||
+    /prod/.test(direct.hostname) ||
     BLOCKED_DEV_ENDPOINTS.includes(pooled.endpointId)
   ) {
     throw new Error(
@@ -77,15 +83,29 @@ function assertIsolatedTestDatabase(envObj = process.env) {
     );
   }
 
-  const isAllowlisted = approvedEndpoints.some(
-    (entry) => entry === pooled.endpointId || entry === pooled.hostname
-  );
+  if (pooled.dbName !== expectedDb || direct.dbName !== expectedDb) {
+    throw new Error(`Database name mismatch: expected "${expectedDb}"`);
+  }
+  const isAllowlisted = approvedEndpoints.includes(pooled.endpointId);
   if (!isAllowlisted) {
     throw new Error(
       `Refusing to run integration tests on unapproved endpoint "${pooled.endpointId}"`
     );
   }
 
+  if (!pooled.tls || !direct.tls) throw new Error('Both test connections require sslmode=require');
+  if (!envObj.JWT_SECRET || envObj.JWT_SECRET.trim().length < 32) throw new Error('Invalid test JWT_SECRET');
+  try {
+    const options = {
+      issuer: envObj.JWT_ISSUER ?? 'medcodeai-api',
+      audience: envObj.JWT_AUDIENCE ?? 'medcodeai-client',
+    };
+    if (!options.issuer.trim() || !options.audience.trim()) throw new Error('Empty JWT option');
+    const token = jwt.sign({}, envObj.JWT_SECRET, { ...options, expiresIn: envObj.JWT_EXPIRES_IN ?? '1h' });
+    jwt.verify(token, envObj.JWT_SECRET, options);
+  } catch {
+    throw new Error('Invalid test JWT configuration');
+  }
   return Object.freeze({
     endpointId: pooled.endpointId,
     databaseName: expectedDb,
@@ -93,13 +113,30 @@ function assertIsolatedTestDatabase(envObj = process.env) {
   });
 }
 
-function loadAndVerifyTestEnv(envFilePath = path.resolve(__dirname, '../../.env.test')) {
-  dotenv.config({ path: envFilePath, override: true, quiet: true });
-  return assertIsolatedTestDatabase(process.env);
+function readTestEnv({ upgrade = false } = {}) {
+  const file = upgrade ? '.env.upgrade.test' : '.env.test';
+  const location = path.resolve(__dirname, '../..', file);
+  if (!fs.existsSync(location)) throw new Error(`backend/${file} required`);
+  const parsed = dotenv.parse(fs.readFileSync(location));
+  // Check the file alone. A shell setting cannot fill a missing safety field.
+  const guard = assertIsolatedTestDatabase(parsed, { upgrade });
+  const runtime = Object.fromEntries(Object.entries(process.env).filter(([key]) =>
+    /^(path|pathext|systemroot|windir|comspec|temp|tmp|home|userprofile|appdata|localappdata|lang)$/i.test(key)));
+  const settings = Object.fromEntries(Object.entries(parsed).filter(([key]) =>
+    /^(NODE_ENV|PORT|CORS_ORIGINS|DATABASE_URL|DIRECT_URL|TEST_APPROVED_ENDPOINTS|TEST_EXPECTED_DB_NAME|JWT_\w+|AUTH_RATE_LIMIT_\w+|CONFIRM_DEV_SEED|SEED_\w+|CHAT_\w+|ML_API_TIMEOUT_MS)$/.test(key)));
+  const env = { ...runtime, ...settings, CLAIM_WORKER_ENABLED: 'false' };
+  return { env, guard };
+}
+
+function loadAndVerifyTestEnv() {
+  const { env, guard } = readTestEnv();
+  Object.assign(process.env, env);
+  return guard;
 }
 
 module.exports = {
   BLOCKED_DEV_ENDPOINTS,
   assertIsolatedTestDatabase,
+  readTestEnv,
   loadAndVerifyTestEnv,
 };

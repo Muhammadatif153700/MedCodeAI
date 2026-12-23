@@ -3,7 +3,7 @@ const dotenv = require('dotenv');
 const bcrypt = require('bcryptjs');
 const { PrismaClient } = require('@prisma/client');
 
-if (!(process.env.NODE_ENV === 'test' && process.env.TEST_APPROVED_ENDPOINTS)) {
+if (process.env.NODE_ENV !== 'test') {
   dotenv.config({
     path: path.resolve(__dirname, '../.env'),
     quiet: true,
@@ -18,6 +18,9 @@ const BCRYPT_ROUNDS = 10;
  * @param {Record<string, string | undefined>} envObj
  */
 function validateSeedConfig(envObj = process.env) {
+  if (envObj.NODE_ENV === 'test') {
+    require('../src/config/testDbGuard').assertIsolatedTestDatabase(envObj);
+  }
   if (envObj.NODE_ENV === 'production') {
     throw new Error('Refusing to run seed script in production NODE_ENV');
   }
@@ -469,6 +472,7 @@ async function seedSharedFixtures(tx, { usersByEmail, encounters }) {
     });
   }
 
+  // Deliberately unscoped: a seed placeholder must never authorize a claim.
   const existingValidation = await tx.validationResult.findFirst({
     where: { encounterId: encounter.id, ruleType: 'SYNTHETIC_FIXTURE' },
   });
@@ -526,7 +530,7 @@ async function main() {
 
 if (require.main === module) {
   main().catch((err) => {
-    console.error('Seed failed:', err.message);
+    console.error('Seed failed. Check target approval, schema and seed configuration.');
     process.exit(1);
   });
 }

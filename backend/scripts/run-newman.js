@@ -1,31 +1,17 @@
-const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
-const dotenv = require('dotenv');
 const newman = require('newman');
 const { PrismaClient } = require('@prisma/client');
-const { assertIsolatedTestDatabase } = require('../src/config/testDbGuard');
+const { readTestEnv } = require('../src/config/testDbGuard');
+const { readCatalog, assess, assertCompatible } = require('./database-contract');
 
 const BACKEND_ROOT = path.resolve(__dirname, '..');
 const REPO_ROOT = path.resolve(BACKEND_ROOT, '..');
-const ENV_TEST_PATH = path.join(BACKEND_ROOT, '.env.test');
 const COLLECTION_PATH = path.join(REPO_ROOT, 'postman', 'MedCodeAI-KAN4.postman_collection.json');
 const ENVIRONMENT_PATH = path.join(REPO_ROOT, 'postman', 'MedCodeAI-Local.postman_environment.json');
 
 function loadVerifiedEnv() {
-  if (!fs.existsSync(ENV_TEST_PATH)) {
-    throw new Error('backend/.env.test is required for Newman execution');
-  }
-  const parsed = dotenv.parse(fs.readFileSync(ENV_TEST_PATH));
-  const merged = {
-    ...process.env,
-    ...parsed,
-    NODE_ENV: 'test',
-  };
-  const guard = assertIsolatedTestDatabase(merged);
-  if (!merged.JWT_SECRET || merged.JWT_SECRET.length < 32) {
-    throw new Error('JWT_SECRET must be at least 32 characters in backend/.env.test');
-  }
+  const { env: merged, guard } = readTestEnv();
   if (!merged.SEED_ADMIN_PASSWORD || !merged.SEED_STAFF_PASSWORD) {
     throw new Error('SEED_ADMIN_PASSWORD and SEED_STAFF_PASSWORD are required in backend/.env.test');
   }
@@ -37,6 +23,7 @@ async function fetchSeededPlanIds(env) {
     datasources: { db: { url: env.DATABASE_URL } },
   });
   try {
+    assertCompatible(assess(await readCatalog(prisma, env.TEST_EXPECTED_DB_NAME)));
     const plan = await prisma.insurancePlan.findFirst({ orderBy: { id: 'asc' } });
     if (!plan) {
       throw new Error('No seeded InsurancePlan found in medcodeai_test. Run test:db:seed first.');
@@ -81,12 +68,7 @@ async function main() {
   const child = spawn(process.execPath, ['src/server.js'], {
     cwd: BACKEND_ROOT,
     env: { ...env, PORT: String(port) },
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
-
-  let stderrBuf = '';
-  child.stderr.on('data', (d) => {
-    stderrBuf += d.toString();
+    stdio: 'ignore',
   });
 
   try {
@@ -127,7 +109,6 @@ async function main() {
         failures: failures.map((f) => ({
           item: f.source?.name || 'unknown',
           test: f.error?.test || f.error?.name,
-          message: f.error?.message,
         })),
       })
     );
@@ -135,17 +116,12 @@ async function main() {
     if (failures.length > 0) {
       process.exitCode = 1;
     }
-  } catch (err) {
-    if (stderrBuf) {
-      console.error('[newman-server-stderr]', stderrBuf);
-    }
-    throw err;
   } finally {
     child.kill('SIGTERM');
   }
 }
 
 main().catch((err) => {
-  console.error('[newman-runner] Error:', err.message);
+  console.error('[newman-runner] Check isolated test configuration, seed data and schema.');
   process.exit(1);
 });

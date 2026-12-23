@@ -135,6 +135,13 @@ test('unchanged payer states and stale selections do not create transitions', as
   expect(state.audit).toEqual([]);
 });
 
+test('a fixture-scoped worker pass limits the selection to exactly one claim', async () => {
+  await expect(pollBatch(4, undefined, 0)).rejects.toThrow();
+  expect(db.claim.findMany).not.toHaveBeenCalled();
+  await pollBatch(4, undefined, 8);
+  expect(db.claim.findMany.mock.calls[0][0].where.id).toEqual({ gt: 0, equals: 8 });
+});
+
 test('audit failure rolls back history and status, then a single pass can retry', async () => {
   db.auditLog.create.mockRejectedValueOnce(Error('failed'));
   expect(await pollBatch(4)).toEqual({ updated: 0, failed: 1 });

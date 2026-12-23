@@ -8,7 +8,10 @@ const { positiveId } = require('./workflow');
 
 // No timers on import. A dedicated, approved billing account identifies
 // scheduled actions in the existing audit log. Skip inactive actors.
-async function pollBatch(userId, signal) {
+async function pollBatch(userId, signal, onlyClaimId) {
+  // A scoped pass lets the integration harness exercise the real polling path
+  // without advancing unrelated mock receipts on a shared test branch.
+  const scope = onlyClaimId === undefined ? {} : { equals: positiveId.parse(onlyClaimId) };
   const user = await findUserByIdForAuth(positiveId.parse(userId));
   if (!user?.isActive || user.accountStatus !== 'APPROVED' || user.role?.name !== ROLES.BILLING_SPECIALIST) {
     throw new Error('A dedicated approved billing account is required.');
@@ -21,7 +24,7 @@ async function pollBatch(userId, signal) {
   while (!signal?.aborted) {
     const claims = await prisma.claim.findMany({
       where: {
-        id: { gt: after }, status: { in: Object.keys(transitions) },
+        id: { gt: after, ...scope }, status: { in: Object.keys(transitions) },
         externalRef: { startsWith: 'MOCK-' },
       },
       orderBy: { id: 'asc' }, select: { id: true, status: true }, take,

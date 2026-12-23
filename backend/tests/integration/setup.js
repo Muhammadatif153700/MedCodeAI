@@ -1,11 +1,10 @@
-const path = require('path');
 const { loadAndVerifyTestEnv } = require('../../src/config/testDbGuard');
 
-process.env.NODE_ENV = 'test';
-
-const envTestPath = path.resolve(__dirname, '../../.env.test');
-loadAndVerifyTestEnv(envTestPath);
-
-if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
-  throw new Error('Integration tests require JWT_SECRET of at least 32 characters in .env.test');
+const { endpointId } = loadAndVerifyTestEnv();
+if (process.env.TEST_VERIFIED_TARGET !== endpointId) {
+  throw new Error('Run integration suites through npm run test:integration after schema verification');
 }
+// No external model traffic, even if optional provider settings exist locally.
+process.env.ML_API_URL = 'https://ml.invalid/predict';
+global.fetch = jest.fn().mockRejectedValue(new Error('External fetch disabled during integration tests'));
+jest.mock('axios', () => ({ post: jest.fn().mockRejectedValue(new Error('Missing synthetic ML response')) }));

@@ -38,11 +38,11 @@ AI-Powered Medical Coding and Claim Validation System
    ```
 7. Guarded isolated test database commands (`backend/.env.test`, see [docs/integration-testing-guide.md](./docs/integration-testing-guide.md)):
    ```bash
-   npm run test:db:verify         # Verify empty/current state on isolated test DB
+   npm run test:db:verify         # Read-only pooled/direct catalog comparison; report pending migrations
    npm run test:db:migrate:deploy # Deploy migrations to isolated test DB
    npm run test:db:migrate:status # Check migration status on isolated test DB
    npm run test:db:seed           # Run idempotent seed on isolated test DB
-   npm run test:db:integrity      # Verify 26 tables, 5 custom constraints, and Phase 9B columns
+   npm run test:db:integrity      # Require 27 app tables, 3 migrations, 5 custom constraints and validation-run schema
    npm run test:db:upgrade        # Verify existing-data upgrade on medcodeai_upgrade_test (.env.upgrade.test)
    ```
 8. API Documentation & Postman (`Phase 9E`):
@@ -54,9 +54,9 @@ AI-Powered Medical Coding and Claim Validation System
    - Demonstration, CI & Teammate Guides: [docs/kan4-demonstration-guide.md](./docs/kan4-demonstration-guide.md), [docs/kan4-api-quick-reference.md](./docs/kan4-api-quick-reference.md), [docs/kan6-api-contract.md](./docs/kan6-api-contract.md), [docs/kan7-handover.md](./docs/kan7-handover.md), [docs/ci-cd-guide.md](./docs/ci-cd-guide.md), [docs/team-integration-checklist.md](./docs/team-integration-checklist.md), [docs/kan4-final-verification-report.md](./docs/kan4-final-verification-report.md), [docs/kan4-final-handover.md](./docs/kan4-final-handover.md), [docs/kan6-compatibility-repair.md](./docs/kan6-compatibility-repair.md), [docs/dependency-security-remediation.md](./docs/dependency-security-remediation.md), [docs/validation-freshness-review.md](./docs/validation-freshness-review.md)
 9. Run automated tests:
    ```bash
-   npm test                 # Run mocked unit test suites (31 suites)
+   npm test                 # Run mocked unit test suites (32 suites)
    npm run test:coverage    # Run mocked unit tests with coverage
-   npm run test:integration # Run real PostgreSQL integration tests (11 test files) against .env.test
+   npm run test:integration # Run 12 guarded PostgreSQL suites against .env.test (writes synthetic fixtures)
    npm run test:newman      # Run Newman Postman collection against isolated .env.test server
    ```
 

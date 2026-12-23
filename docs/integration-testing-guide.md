@@ -10,12 +10,12 @@ All destructive or schema-mutating integration tests must target a **disposable 
 
 ## 1. Environment Configuration (`backend/.env.test`)
 
-1. Copy `backend/.env.test.example` to `backend/.env.test`.
+1. If the private file is missing, copy `backend/.env.test.example` to `backend/.env.test`. Preserve an existing valid configuration.
 2. Populate `DATABASE_URL` (pooled Neon URL containing `-pooler`) and `DIRECT_URL` (direct Neon URL **without** `-pooler`) for your disposable Neon branch (`ali_integration_test`).
 3. Set `TEST_APPROVED_ENDPOINTS` and `SEED_APPROVED_ENDPOINTS` to the exact Neon endpoint ID(s) of your disposable branch (comma-separated if multiple).
 4. Set `TEST_EXPECTED_DB_NAME=medcodeai_test` (matching the logical database name in `DATABASE_URL` and `DIRECT_URL`).
 5. Ensure `JWT_SECRET` is at least 32 characters (enforced at server startup by `env.js` and `server.js`) and `SEED_*_PASSWORD` variables are at least 8 characters.
-6. Ensure `NODE_ENV=test` when running integration tests.
+6. Set `NODE_ENV=test` in the file. Require `sslmode=require` on both connections. Leave the worker disabled. Enable `CONFIRM_DEV_SEED` only for separately approved synthetic seeding.
 
 ### `.gitignore` Protection
 
@@ -38,11 +38,12 @@ const { assertIsolatedTestDatabase, loadAndVerifyTestEnv } = require('../config/
 2. `DATABASE_URL` and `DIRECT_URL` must be present and valid PostgreSQL URLs.
 3. Neither `DATABASE_URL` nor `DIRECT_URL` may target:
    - Known development endpoints (`BLOCKED_DEV_ENDPOINTS`, including `ep-mute-sunset-bixgh0vc` / `ali_dev`)
-   - Any hostname or URL containing `production` or `prod`
+   - Any hostname containing `prod`
 4. `DATABASE_URL` must use the Neon `-pooler` hostname.
 5. `DIRECT_URL` must **not** use `-pooler`.
-6. Both `DATABASE_URL` and `DIRECT_URL` must resolve to the same endpoint ID and match `TEST_EXPECTED_DB_NAME`.
+6. Both URLs must match the full Neon host (apart from `-pooler`) and explicitly select `medcodeai_test`. The separate upgrade harness requires `medcodeai_upgrade_test`.
 7. `TEST_APPROVED_ENDPOINTS` must be non-empty, and the resolved endpoint ID must be explicitly listed in `TEST_APPROVED_ENDPOINTS`.
+8. An authenticated connection, TLS, allowed URL options, public schema and usable JWT settings are required. The file is checked before passing any runtime settings to a child process. Missing isolation settings cannot come from the shell.
 
 ---
 
@@ -52,12 +53,27 @@ Run all isolated database operations through the guarded npm scripts in `backend
 
 | Command | Action |
 | :--- | :--- |
-| `npm --prefix backend run test:db:verify` | Read-only check of database name, schema, tables, and `_prisma_migrations` |
-| `npm --prefix backend run test:db:migrate:deploy` | Runs `npx prisma migrate deploy` against the verified disposable database |
-| `npm --prefix backend run test:db:migrate:status` | Runs `npx prisma migrate status` against the verified disposable database |
+| `npm --prefix backend run test:db:verify` | Read-only pooled/direct catalog comparison; reports the stage and pending migrations |
+| `npm --prefix backend run test:db:migrate:deploy` | Runs local Prisma migrate deploy against the verified disposable database; requires approval |
+| `npm --prefix backend run test:db:migrate:status` | Runs local Prisma migrate status against the verified disposable database |
 | `npm --prefix backend run test:db:seed` | Runs `node prisma/seed.js` against the verified disposable database |
-| `npm --prefix backend run test:db:integrity` | Verifies 26 tables, 5 custom constraints, `token_version`, nullable `audit_logs.user_id`, FKs, and indexes |
-| `npm --prefix backend run test:integration` | Runs all 9 real PostgreSQL integration suites sequentially (`backend/jest.integration.config.js`) against `medcodeai_test` |
+| `npm --prefix backend run test:db:integrity` | Requires the current 27-table application schema, migration ledger, all three checksums, five custom constraints, security columns, validation relations and indexes |
+| `npm --prefix backend run test:integration` | Runs 12 PostgreSQL suites sequentially. Requires a current schema and seeded fixtures. Creates and cleans up synthetic data. |
+
+### Schema stages and approval boundary
+
+| Stage | Application / total tables | Required history |
+| --- | --- | --- |
+| `EMPTY` | 0 / 0 | None |
+| `INITIAL` | 26 / 27 | `20261125000000_init` |
+| `PRE_FRESHNESS` | 26 / 27 | Initial + `20261127000000_phase9b_security_hardening` |
+| `CURRENT` | 27 / 28 | Both earlier migrations + `20261223000000_validation_freshness` |
+
+`DRIFT` blocks the runner. Investigate any unexpected inventory, unfinished or rolled-back migration, checksum mismatch, missing constraint, or inconsistent target. `verify` accepts known intermediate stages. `integrity`, `seed` and `integration` require `CURRENT`. Use the npm runner; direct integration Jest execution lacks its verified target marker.
+
+For a populated `PRE_FRESHNESS` target, review `verify`, obtain approval, then run `test:db:migrate:deploy`, `test:db:migrate:status`, `test:db:integrity` and `test:integration` in order. Stop at the first failure. Re-seeding is unnecessary when the synthetic fixtures and login credentials are intact. Existing unscoped validation results remain historical; revalidate before submitting claims.
+
+The integration setup blocks external fetch and mocks ML HTTP. The coding/chat suite uses synthetic provider responses, isolated temporary upload storage and a worker pass restricted to its own mock receipt. The in-process mock payer performs no HTTP requests.
 
 ### Phase 9C Part 2 Verification Summary (`medcodeai_test`)
 - Verified empty database (`0` tables) prior to migration.

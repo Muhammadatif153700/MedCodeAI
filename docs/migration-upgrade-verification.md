@@ -1,5 +1,7 @@
 # MedCodeAI — Existing-Data Migration Upgrade Verification (Phase 9F Part 2)
 
+> **Historical results below cover the first two migrations.** The updated harness also checks the validation-freshness migration, all three checksums, 27 application tables and preservation of legacy results, risks and claim-edit rules. That extension awaits a separately approved run on an empty `medcodeai_upgrade_test` with its own `.env.upgrade.test`. This command writes fixtures and applies migrations.
+
 > **Target Database:** `medcodeai_upgrade_test` (`ep-withered-rain-bi13x7sf`, Neon branch `ali_integration_test`)
 > **Environment File:** `backend/.env.upgrade.test` (Git-ignored via `.gitignore:6:.env.*`)
 > **Runner:** `npm --prefix backend run test:db:upgrade` (`backend/scripts/run-upgrade-test.js`)

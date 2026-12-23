@@ -22,6 +22,10 @@ function uniqueNpi() {
 function createTracker() {
   return {
     auditLogIds: [],
+    chatSessionIds: [],
+    claimEditRuleIds: [],
+    payerRuleIds: [],
+    cptCodes: [],
     codingSuggestionIds: [],
     validationRunIds: [],
     validationResultIds: [],
@@ -43,6 +47,15 @@ function createTracker() {
 async function cleanupTracked(tracker) {
   if (!tracker) return;
 
+  if (tracker.chatSessionIds.length) {
+    await prisma.chatSession.deleteMany({ where: { id: { in: tracker.chatSessionIds } } });
+  }
+  if (tracker.claimEditRuleIds.length) {
+    await prisma.claimEditRule.deleteMany({ where: { id: { in: tracker.claimEditRuleIds } } });
+  }
+  if (tracker.payerRuleIds.length) {
+    await prisma.payerRule.deleteMany({ where: { id: { in: tracker.payerRuleIds } } });
+  }
   if (tracker.auditLogIds.length > 0) {
     await prisma.auditLog.deleteMany({ where: { id: { in: tracker.auditLogIds } } });
   }
@@ -133,6 +146,9 @@ async function cleanupTracked(tracker) {
     await prisma.rateReference.deleteMany({
       where: { id: { in: tracker.rateReferenceIds } },
     });
+  }
+  if (tracker.cptCodes.length) {
+    await prisma.cptCode.deleteMany({ where: { code: { in: tracker.cptCodes } } });
   }
   if (tracker.insurancePlanIds.length > 0) {
     await prisma.insurancePlan.deleteMany({
