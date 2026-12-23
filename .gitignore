@@ -37,3 +37,22 @@ private/
 
 # KAN-5 private local medical record storage
 backend/storage/
+
+# Python development and local ML inputs/outputs
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
+.coverage
+htmlcov/
+.ipynb_checkpoints/
+ml-service/artifacts/*
+!ml-service/artifacts/README.md
+ml-service/data/*
+!ml-service/data/README.md
+ml-service/reports/*
+!ml-service/reports/README.md
+ml-service/secrets/

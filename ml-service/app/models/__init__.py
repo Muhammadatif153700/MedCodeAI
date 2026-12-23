@@ -1,0 +1,1 @@
+"""Trusted local inference artifacts."""
