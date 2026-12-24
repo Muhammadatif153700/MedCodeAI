@@ -70,6 +70,7 @@ Invoke-WebRequest -Uri http://localhost:5000/api/v1/health/db -UseBasicParsing
 * **API Conventions:** Base path `/api/v1`; responses use `{ success: true, data, meta? }` and `{ success: false, error: { code, message, details? } }`. See [backend-conventions.md](./backend-conventions.md) and [database-contracts.md](./database-contracts.md).
 
 ### Farhan — `KAN-5` (Medical Records & AI Coding: `src/modules/records/`, `src/modules/coding/`)
+* **Integrated demonstration:** [Phase 6D Windows setup, verification results and benchmark](phase6d-live.md). Use only synthetic inputs and the guarded `medcodeai_test` target.
 * **Models:** `prisma.medicalRecord`, `prisma.aiAnalysis`, `prisma.codingSuggestion`, `prisma.suggestionModifier`.
 * **Key Enums:** `MedicalRecordStatus` (`UPLOADED`, `ANALYZING`, `ANALYZED`, `FAILED`), `AiAnalysisStatus`, `CodeType` (`ICD10`, `CPT`, `HCPCS`), `ReviewStatus` (`SUGGESTED`, `ACCEPTED`, `EDITED`, `REJECTED`).
 * **Dependencies:** Reads `Encounter`, `User`, and KAN-6 code libraries (`icd10Code`, `cptCode`, `hcpcsCode`, `modifier`). Until `KAN-13`/`KAN-14` (`authenticate`/`authorize`) and `KAN-19` (`encounters`) are merged, develop against seeded `Encounter` IDs and do not bypass auth in production code.

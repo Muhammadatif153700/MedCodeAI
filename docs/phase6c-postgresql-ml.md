@@ -1,5 +1,7 @@
 # Database-backed ML verification — Phase 6C Part 5
 
+**Follow-up:** [Phase 6D](phase6d-live.md) covers live Groq, local PDF extraction and the current demonstration commands. Provider availability and PDF notes below describe the Part 5 baseline.
+
 Part 4 checkpoint: `e0f1bdd14edff3d9f49c42a216321627cb139ba0`. The only approved database for these utilities is `medcodeai_test.public` on `ep-withered-rain-bi13x7sf`. The shared guard parses `backend/.env.test` directly, checks the pooled/direct pair, TLS, test database name and explicit endpoint allowlist. The demonstration scripts also require that exact endpoint and matching current schema reports from both connections.
 
 ## Migration and catalog

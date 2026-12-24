@@ -50,11 +50,12 @@ const db = {
       run = { ...data, id: 1 };
       return run;
     },
-    updateMany: async ({ where, data }) => {
-      assert.deepEqual(where.mlEvidence.equals, run.mlEvidence);
-      Object.assign(run, data);
-      return { count: 1 };
-    },
+  },
+  $executeRaw: async (_sql, next, id, encounterId, hash, previous) => {
+    assert.deepEqual([id, encounterId, hash], [run.id, run.encounterId, run.snapshotHash]);
+    assert.deepEqual(JSON.parse(previous), run.mlEvidence);
+    run.mlEvidence = JSON.parse(next);
+    return 1;
   },
   validationResult: store(results), denialRisk: store(denialRisks), auditLog: store(audits),
   $transaction: async fn => fn(db),

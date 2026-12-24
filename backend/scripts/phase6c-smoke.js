@@ -1,4 +1,4 @@
-// Run directly with Node. Never start the claim worker or use a provider transport.
+// Direct execution always mocks coding. Only the separate live CLI supplies a provider.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -76,17 +76,17 @@ asyncio.run(main())
   }
 }
 
-async function main() {
-  const env = target();
+async function main(live) {
+  const env = target({ coldStart: Boolean(live) });
   await verify(env);
   const token = randomBytes(48).toString('base64url');
-  const upload = fs.mkdtempSync(path.join(os.tmpdir(), 'phase6c-smoke-'));
-  Object.assign(process.env, env, {
-    MEDICAL_UPLOAD_DIR: upload, ML_API_URL: origin, ML_SERVICE_TOKEN: token,
+  Object.assign(process.env, env, live ? live.settings : {
     MEDCODE_LLM_PROVIDER: 'openai', MEDCODE_LLM_URL: provider,
     MEDCODE_LLM_MODEL: 'synthetic-transport', MEDCODE_LLM_API_KEY: randomBytes(32).toString('hex'),
   });
-  global.fetch = mockProvider;
+  const upload = fs.mkdtempSync(path.join(os.tmpdir(), 'phase6c-smoke-'));
+  Object.assign(process.env, { MEDICAL_UPLOAD_DIR: upload, ML_API_URL: origin, ML_SERVICE_TOKEN: token });
+  if (!live) global.fetch = mockProvider;
   const calls = [];
   axios.interceptors.request.use(config => {
     const url = new URL(config.url);
@@ -120,12 +120,16 @@ async function main() {
     return Buffer.isBuffer(res.body) ? res.body : res.body.data;
   }
   const create = (role, url, body) => api(role, 'post', url, body, 201);
-  async function reviewedEncounter(patientId, providerId, plan) {
+  async function createEncounter(patientId, providerId, plan) {
     const { encounter } = await create('CODER', '/encounters', {
       patientId, providerId, payerId: plan.payerId, planId: plan.id, encounterDate: day, placeOfService: '11',
     });
     const encounterId = encounter.id;
     tracker.encounterIds.push(encounterId);
+    return encounterId;
+  }
+  async function reviewedEncounter(patientId, providerId, plan) {
+    const encounterId = await createEncounter(patientId, providerId, plan);
     const { record } = await create('CODER', '/records', {
       encounterId, fileName: 'academic.txt', mimeType: 'text/plain', contentBase64: Buffer.from(note).toString('base64'),
     });
@@ -155,6 +159,8 @@ async function main() {
       assert.equal(result.status, 200);
       actors[role] = { id: user.id, token: result.body.data.token };
     }
+    const context = { api, create, actors, tracker, prisma };
+    if (live?.chat) return await live.chat(context);
     const before = await api(billing, 'get', dashboard);
     const { patient } = await create('CODER', '/patients', {
       name: `Synthetic ${tag}`, gender: 'Female', dob: '1990-01-01', memberId: `DEMO-${tag}`,
@@ -167,7 +173,10 @@ async function main() {
     const plan = await prisma.insurancePlan.findFirstOrThrow({
       where: { authRequired: false }, orderBy: { id: 'asc' },
     });
-    const encounterId = await reviewedEncounter(patient.id, clinician.id, plan);
+    const encounterId = live ? await createEncounter(patient.id, clinician.id, plan)
+      : await reviewedEncounter(patient.id, clinician.id, plan);
+    const approved = live && await live.document({ ...context, encounterId });
+    if (live?.documentOnly) return;
     const base = `/encounters/${encounterId}`;
     stage = 'model startup';
     await withModels(env, token, async () => {
@@ -211,7 +220,8 @@ async function main() {
 
     const { report } = await create(billing, `${base}/reports`, {});
     tracker.reportIds.push(report.id);
-    assert.equal(report.contentJson.codes.length, 3);
+    if (live) assert.deepEqual(report.contentJson.codes.map(c => c.code).sort(), approved);
+    else assert.equal(report.contentJson.codes.length, 3);
     const pdf = await api(billing, 'get', `/reports/${report.id}/export`);
     assert(Buffer.isBuffer(pdf) && pdf.subarray(0, 5).toString() === '%PDF-');
     assert.equal((await prisma.report.findUniqueOrThrow({ where: { id: report.id } })).status, 'EXPORTED');
@@ -248,24 +258,29 @@ async function main() {
     console.log('PDF bytes', pdf.length, 'claim history', history.map(row => row.status).join(' -> '),
       'follow-up and dashboard verified');
 
-    // A different reviewed encounter exercises real connection refusal with the same Express client.
-    const other = await reviewedEncounter(patient.id, clinician.id, plan);
-    const offline = await api(billing, 'post', validation, { encounterId: other });
-    assert.equal(offline.validation.mode, 'RULE_ONLY');
-    assert.equal(offline.reviewRequired, true);
-    assert.equal(offline.encounterStatus, 'CODING_IN_PROGRESS');
-    const pending = await prisma.validationRun.findUniqueOrThrow({ where: { id: offline.validation.runId } });
-    assert.deepEqual(pending.mlEvidence.risk, { status: 'UNAVAILABLE', reason: 'SERVICE_UNAVAILABLE' });
-    assert.equal(pending.mlEvidence.compatibility.reason, 'SERVICE_UNAVAILABLE');
-    assert.deepEqual(calls, ['/v1/validate', '/v1/denial-risk', '/v1/validate', '/v1/denial-risk']);
+    if (!live) {
+      // A different reviewed encounter exercises real connection refusal with the same Express client.
+      const other = await reviewedEncounter(patient.id, clinician.id, plan);
+      const offline = await api(billing, 'post', validation, { encounterId: other });
+      assert.equal(offline.validation.mode, 'RULE_ONLY');
+      assert.equal(offline.reviewRequired, true);
+      assert.equal(offline.encounterStatus, 'CODING_IN_PROGRESS');
+      const pending = await prisma.validationRun.findUniqueOrThrow({ where: { id: offline.validation.runId } });
+      assert.deepEqual(pending.mlEvidence.risk, { status: 'UNAVAILABLE', reason: 'SERVICE_UNAVAILABLE' });
+      assert.equal(pending.mlEvidence.compatibility.reason, 'SERVICE_UNAVAILABLE');
+      console.log('Offline RULE_ONLY / UNAVAILABLE, no probability or band');
+    }
+    const pair = ['/v1/validate', '/v1/denial-risk'];
+    assert.deepEqual(calls, live ? pair : pair.concat(pair));
     const logs = await prisma.auditLog.findMany({ where: { userId: { in: tracker.userIds } }, select: { action: true } });
     for (const action of ['USER_LOGIN_SUCCESS', 'RECORD_UPLOADED', 'AI_ANALYSIS_COMPLETED', 'CODING_SUGGESTION_ACCEPTED',
       'CLAIM_VALIDATED', 'DENIAL_RISK_ASSESSED', 'ML_VALIDATION_COMPLETED', 'ML_RISK_COMPLETED',
-      'ML_VALIDATION_RULE_ONLY', 'ML_RISK_UNAVAILABLE', 'REPORT_GENERATED', 'REPORT_EXPORTED',
+      ...(live ? ['CODING_SUGGESTION_REJECTED', 'CODING_SUGGESTION_EDITED']
+        : ['ML_VALIDATION_RULE_ONLY', 'ML_RISK_UNAVAILABLE']), 'REPORT_GENERATED', 'REPORT_EXPORTED',
       'CLAIM_SUBMITTED', 'CLAIM_FOLLOW_UP_RECORDED']) {
       assert(logs.some(row => row.action === action), `Missing audit: ${action}`);
     }
-    console.log('Offline RULE_ONLY / UNAVAILABLE, no probability or band;', logs.length, 'fixture audits checked');
+    console.log(logs.length, 'fixture audits checked');
   } finally {
     await new Promise(resolve => server.close(resolve));
     try {
@@ -278,8 +293,11 @@ async function main() {
   }
 }
 
-main().catch(err => {
-  const location = err.stack?.split('\n').find(line => line.includes('phase6c-smoke.js:'));
+function failure(err) {
+  const location = err.stack?.split('\n').find(line => /phase6[cd]-.*\.js:\d+/.test(line));
   console.error('Smoke failed:', stage, err.code || err.name, location?.trim());
   process.exitCode = 1;
-});
+}
+
+if (require.main === module) main().catch(failure);
+module.exports = { main, failure, withModels };

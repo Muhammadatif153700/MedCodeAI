@@ -106,11 +106,15 @@ async function finish(encounterId, runId, actor, prediction) {
       evidence.reviewedBy = actor.userId;
       action = ACTION.ML_EVIDENCE_REVIEWED;
     }
-    const changed = await tx.validationRun.updateMany({
-      where: { id: runId, encounterId, snapshotHash: current.snapshotHash, mlEvidence: { equals: run.mlEvidence } },
-      data: { mlEvidence: evidenceSchema.parse(evidence) },
-    });
-    if (changed.count !== 1) conflict();
+    // Prisma 6 can round JSON numbers during object serialization. Bind JSON text
+    // for both sides of the compare-and-set so review preserves the exact prediction.
+    const next = JSON.stringify(evidenceSchema.parse(evidence));
+    const changed = await tx.$executeRaw`
+      UPDATE "validation_runs" SET "ml_evidence" = ${next}::jsonb
+      WHERE "id" = ${runId} AND "encounter_id" = ${encounterId}
+        AND "snapshot_hash" = ${current.snapshotHash}
+        AND "ml_evidence" = ${JSON.stringify(run.mlEvidence)}::jsonb`;
+    if (changed !== 1) conflict();
     await audit(tx, actor, action, runId);
 
     const reviewRequired = needsReview(evidence);

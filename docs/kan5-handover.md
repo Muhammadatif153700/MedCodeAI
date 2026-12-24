@@ -1,6 +1,6 @@
 # KAN-5 — Medical Records & AI Coding
 
-Implemented on `feature/kan-5-medical-records-ai-coding` and intended for PR into `dev`.
+PR #7 merged into `dev`. See [Phase 6D live verification](phase6d-live.md) for the current guarded Windows setup, Groq results and benchmark limitations. The earlier development notes below describe the original branch and experiments.
 
 ## Configuration
 Run `npm ci`, `npm run prisma:generate`, and `npm test` inside `backend`.
@@ -19,7 +19,7 @@ All endpoints require JWT and an APPROVED active user.
 - `GET /records/:id/download`: download attachment without exposing storage path.
 - `PATCH /records/:id`: reassign an unprocessed record to another OPEN encounter.
 - `DELETE /records/:id`: ADMIN only, with audit trail.
-- `POST /coding/records/:id/analyze`: CODER/ADMIN; processes UTF-8 TXT or PDF using an external OpenAI-compatible multimodal LLM.
+- `POST /coding/records/:id/analyze`: CODER/ADMIN; processes UTF-8 TXT or PDF through the configured provider.
 - `GET /coding/records/:id/analyses`: history with clinical extraction and coding suggestions.
 - `GET /coding/suggestions?recordId=&analysisId=&encounterId=&codeType=&reviewStatus=&page=&limit=`: suggestions.
 - `PATCH /coding/suggestions/:id/review`: REVIEWER/ADMIN. Body `{status:"ACCEPTED"|"REJECTED"|"EDITED",comment?,code?,units?}`.
@@ -33,7 +33,7 @@ All endpoints require JWT and an APPROVED active user.
 - File storage is local to the backend instance: configure persistent private storage in production; use backups and avoid multi-instance deployments without shared storage.
 - No uploaded medical notes or LLM credentials are logged.
 - A model timeout, transport failure or malformed response returns a standard API error and marks the record / run FAILED so it can be retried.
-- PDFs are sent to the external multimodal model as PDF file inputs, so no local PDF text parser is required. The provider/model must support PDF file inputs. This path is covered by a mocked test but **live PDF analysis is not yet verified**. For PDF-derived supporting text, unlike TXT, the backend cannot independently check the exact quoted evidence against the source; reviewers must inspect the PDF and citations before accepting codes.
+- Groq uses bounded local PDF.js extraction and verifies evidence against extracted text. Only text-based PDFs are supported in this flow. Gemini receives inline PDF bytes; other compatible multimodal providers retain file input. Check the original PDF and all citations before approval.
 - End-to-end Neon DB tests and live external LLM tests require safe, separately supplied test credentials; CI mocks do not establish those production integrations.
 
 ## Jira mapping

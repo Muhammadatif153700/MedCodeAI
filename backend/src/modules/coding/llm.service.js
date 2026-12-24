@@ -217,9 +217,13 @@ async function analyze(text, { allowFallback = true } = {}) {
 }
 async function analyzePdf(bytes) {
   if (!Buffer.isBuffer(bytes) || !bytes.length || bytes.length > 10 * 1024 * 1024 ||
-      bytes.subarray(0, 5).toString('ascii') !== '%PDF-')
+      bytes.subarray(0, 5).toString('latin1') !== '%PDF-')
     throw new ApiError(400, 'INVALID_PDF', 'Expected a valid PDF file under 10 MiB');
   const config = llmConfig();
+  if (isGroq(config)) {
+    const sourceText = await require('./pdf-text').extractText(bytes);
+    return { ...await analyze(sourceText, { allowFallback: false }), sourceText };
+  }
   if (config.provider === 'ollama') throw new ApiError(422, 'LLM_PDF_UNSUPPORTED', 'Local text model cannot process PDF; use synthetic TXT or Gemini');
   return callProvider([
     {role:'system', content:SYSTEM_PROMPT + ' For PDF inputs, supportingText must be a verbatim quote from the source pages, not a paraphrase.'},

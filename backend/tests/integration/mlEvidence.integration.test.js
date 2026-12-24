@@ -17,7 +17,7 @@ const compatibility = { status: 200, data: {
   model_version: 'integration-compatibility', schema_version: '1.0', findings: [finding],
 } };
 const risk = { status: 200, data: {
-  model_version: 'integration-risk', schema_version: '1.0', denial_probability: 0.37,
+  model_version: 'integration-risk', schema_version: '1.0', denial_probability: 0.37289245271365057,
   risk_level: 'HIGH', contributing_factors: ['RATE_COVERAGE'], recommended_actions: ['Review the rate.'],
 } };
 
@@ -90,6 +90,11 @@ test('scoped evidence, role checks, stale acknowledgment and one audited adminis
   const reviewed = (await validate(id, 'ADMIN', runId).expect(200)).body.data;
   expect(reviewed.encounterStatus).toBe('VALIDATED');
   expect(reviewed.mlDenialRisk.risk_level).toBe('HIGH');
+  expect(reviewed.mlDenialRisk.denial_probability).toBe(risk.data.denial_probability);
+  const [persisted] = await prisma.$queryRaw`
+    SELECT ml_evidence -> 'risk' ->> 'denial_probability' AS probability
+    FROM validation_runs WHERE id = ${runId}`;
+  expect(persisted.probability).toBe(String(risk.data.denial_probability));
   await validate(id, 'ADMIN', runId).expect(409);
   const audits = await prisma.auditLog.findMany({
     where: { entity: 'VALIDATION_RUN', entityId: runId }, orderBy: { id: 'asc' },

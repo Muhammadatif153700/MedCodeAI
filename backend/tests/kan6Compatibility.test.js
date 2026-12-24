@@ -229,14 +229,14 @@ describe('KAN-6 Compatibility & Integration Repairs (Mocked)', () => {
       medicalRecord: { findFirst: jest.fn().mockResolvedValue({ id: 42 }) },
       payerRule: { findMany: jest.fn().mockResolvedValue(payerRules) },
       claimEditRule: { findMany: jest.fn().mockResolvedValue(claimEditRules) },
+      $executeRaw: jest.fn(async (_sql, next, id, encounterId, hash, previous) => {
+        const run = runs.find(row => row.id === id && row.encounterId === encounterId && row.snapshotHash === hash);
+        if (!run) return 0;
+        expect(JSON.parse(previous)).toEqual(run.mlEvidence);
+        run.mlEvidence = JSON.parse(next);
+        return 1;
+      }),
       validationRun: {
-        updateMany: jest.fn(async ({ where, data }) => {
-          const run = runs.find(row => row.id === where.id && row.snapshotHash === where.snapshotHash);
-          if (!run) return { count: 0 };
-          expect(where.mlEvidence.equals).toEqual(run.mlEvidence);
-          Object.assign(run, data);
-          return { count: 1 };
-        }),
         create: jest.fn(async ({ data }) => {
           const run = { id: runSeq++, ...data, createdAt: new Date('2026-10-01T01:00:00.000Z') };
           runs.push(run);
@@ -546,7 +546,7 @@ describe('KAN-6 Compatibility & Integration Repairs (Mocked)', () => {
     });
     const response = await post().expect(409);
     expect(response.body.error.code).toBe('CONCURRENT_MODIFICATION');
-    expect(tx.validationRun.updateMany).not.toHaveBeenCalled();
+    expect(tx.$executeRaw).not.toHaveBeenCalled();
     expect(tx._runs[0].mlEvidence.risk.status).toBe('PENDING');
     expect(tx.encounter.updateMany).not.toHaveBeenCalled();
   });

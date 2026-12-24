@@ -93,6 +93,12 @@ describe('KAN-5 AI processing and review service',()=>{
     await coding.run(1,actor,null);
     expect(llm.analyzePdf).toHaveBeenCalledWith(pdf);
   });
+  test('PDF text evidence is checked before storing a known code', async () => {
+    records.find.mockResolvedValue({ ...record, fileType: 'application/pdf' });
+    llm.analyzePdf.mockResolvedValue({ ...await llm.analyze(), sourceText: 'A different synthetic note.' });
+    await coding.run(1, actor, null);
+    expect(mockPrisma.aiAnalysis.update.mock.calls[0][0].data.codingSuggestions.create).toEqual([]);
+  });
   test('marks an LLM failure as failed and records an audit event',async()=>{
     llm.analyze.mockRejectedValue(new Error('service offline'));
     await expect(coding.run(1,actor,null)).rejects.toThrow('service offline');

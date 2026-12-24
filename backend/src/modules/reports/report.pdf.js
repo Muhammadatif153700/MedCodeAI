@@ -124,4 +124,4 @@ function renderReport({ id, encounterId, contentJson: d }) {
   return pdfBytes(pages);
 }
 
-module.exports = { renderReport };
+module.exports = { renderReport, pdfBytes, text };
