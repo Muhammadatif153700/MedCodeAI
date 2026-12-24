@@ -14,12 +14,10 @@ const {
 describe('Integration: Admin User Management, Profile & JWT Revocation (Real PostgreSQL)', () => {
   const tracker = createTracker();
   let adminToken;
-  let adminUserId;
 
   beforeAll(async () => {
     const admin = await loginSeededAdmin();
     adminToken = admin.token;
-    adminUserId = admin.user.id;
   });
 
   afterEach(async () => {
@@ -108,43 +106,35 @@ describe('Integration: Admin User Management, Profile & JWT Revocation (Real Pos
     expect(filtered.status).toBe(200);
     expect(filtered.body.data.some((u) => u.id === pend1Id)).toBe(true);
 
-    // Self-disable and self-demotion prevented
+    // Exercise both negative mutations only against a disposable administrator.
+    const { user: secondAdmin, password: secondPw } = await createSyntheticUser(tracker, 'ADMIN');
+    const selfLogin = await loginUser(secondAdmin.email, secondPw);
+    expect(selfLogin.status).toBe(200);
+    const selfToken = selfLogin.body.data.token;
     const selfDisable = await request(app)
-      .patch(`/api/v1/users/${adminUserId}/status`)
-      .set('Authorization', `Bearer ${adminToken}`)
+      .patch(`/api/v1/users/${secondAdmin.id}/status`)
+      .set('Authorization', `Bearer ${selfToken}`)
       .send({ isActive: false });
     expect(selfDisable.status).toBe(400);
     expect(selfDisable.body.error.code).toBe('SELF_DISABLE_FORBIDDEN');
 
     const selfDemote = await request(app)
-      .patch(`/api/v1/users/${adminUserId}/role`)
-      .set('Authorization', `Bearer ${adminToken}`)
+      .patch(`/api/v1/users/${secondAdmin.id}/role`)
+      .set('Authorization', `Bearer ${selfToken}`)
       .send({ role: 'CODER' });
     expect(selfDemote.status).toBe(400);
     expect(selfDemote.body.error.code).toBe('SELF_DEMOTION_FORBIDDEN');
 
-    // Last active administrator protection: create second admin and have second admin try to disable/demote only remaining admin?
-    // Wait: if seeded admin is the ONLY active ADMIN, even a hypothetical check or another admin demoting the last admin:
+    await request(app)
+      .patch(`/api/v1/users/${secondAdmin.id}/status`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ isActive: false }).expect(200);
+    const dbSecond = await prisma.user.findUniqueOrThrow({ where: { id: secondAdmin.id } });
+    expect(dbSecond.isActive).toBe(false);
     const activeAdmins = await prisma.user.count({
       where: { isActive: true, accountStatus: 'APPROVED', role: { name: 'ADMIN' } },
     });
     expect(activeAdmins).toBeGreaterThanOrEqual(1);
-    if (activeAdmins === 1) {
-      // Create temp admin, then demote temp admin -> succeeds; then temp admin cannot demote seeded admin if temp was already demoted,
-      // OR if seeded admin is inactive? No, test with 2 admins where admin2 disables admin1, then admin1 is inactive so admin2 is last admin and cannot be disabled by a third?
-      // Better: create admin2, adminToken disables admin2? Still leaves admin1.
-      // Create admin2, login admin2, admin2 disables admin1 -> leaves 1 (admin2); then admin1 is inactive so cannot act.
-      // What triggers LAST_ACTIVE_ADMIN_REQUIRED? Another ADMIN acting on the ONLY active ADMIN? That requires actor != target, so if actor is active ADMIN and target is active ADMIN there are >=2 active ADMINs unless actor is inactive (impossible).
-      // Wait: if there are 2 active admins, disabling 1 leaves 1, so we verify activeAdmins >= 1 invariant holds!
-      const { user: secondAdmin } = await createSyntheticUser(tracker, 'ADMIN');
-      const disableSecond = await request(app)
-        .patch(`/api/v1/users/${secondAdmin.id}/status`)
-        .set('Authorization', `Bearer ${adminToken}`)
-        .send({ isActive: false });
-      expect(disableSecond.status).toBe(200);
-      const dbSecond = await prisma.user.findUnique({ where: { id: secondAdmin.id } });
-      expect(dbSecond.isActive).toBe(false);
-    }
   });
 
   test('Profile retrieval, valid update, duplicate email, mass assignment, and password change persistence', async () => {

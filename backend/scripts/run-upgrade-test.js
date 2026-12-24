@@ -3,57 +3,26 @@ const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 const { spawn, spawnSync } = require('child_process');
-const dotenv = require('dotenv');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { PrismaClient } = require('@prisma/client');
-const { assertIsolatedTestDatabase } = require('../src/config/testDbGuard');
+const { readTestEnv } = require('../src/config/testDbGuard');
+const { readCatalog, assess, assertCompatible } = require('./database-contract');
 
 const BACKEND_ROOT = path.resolve(__dirname, '..');
-const ENV_UPGRADE_PATH = path.join(BACKEND_ROOT, '.env.upgrade.test');
 const REPO_MIGRATIONS_DIR = path.join(BACKEND_ROOT, 'prisma', 'migrations');
 const REPO_SCHEMA_PATH = path.join(BACKEND_ROOT, 'prisma', 'schema.prisma');
 
-function sha256File(filePath) {
-  return crypto.createHash('sha256').update(fs.readFileSync(filePath)).digest('hex').toUpperCase();
-}
-
-function loadVerifiedUpgradeEnv() {
-  if (!fs.existsSync(ENV_UPGRADE_PATH)) {
-    throw new Error('backend/.env.upgrade.test is required for migration upgrade testing');
-  }
-  const parsed = dotenv.parse(fs.readFileSync(ENV_UPGRADE_PATH));
-  const env = {
-    ...process.env,
-    ...parsed,
-    NODE_ENV: 'test',
-  };
-  if (env.TEST_EXPECTED_DB_NAME !== 'medcodeai_upgrade_test') {
-    throw new Error('TEST_EXPECTED_DB_NAME must be medcodeai_upgrade_test');
-  }
-  const guard = assertIsolatedTestDatabase(env);
-  if (!env.JWT_SECRET || env.JWT_SECRET.length < 32) {
-    throw new Error('JWT_SECRET must be at least 32 characters in backend/.env.upgrade.test');
-  }
-  return { env, guard };
-}
-
-const PRISMA_BIN = path.join(
-  BACKEND_ROOT,
-  'node_modules',
-  '.bin',
-  process.platform === 'win32' ? 'prisma.cmd' : 'prisma'
-);
+const PRISMA_BIN = path.join(BACKEND_ROOT, 'node_modules/prisma/build/index.js');
 
 function runPrisma(args, env, cwd = BACKEND_ROOT) {
-  const result = spawnSync(PRISMA_BIN, args, {
+  const result = spawnSync(process.execPath, [PRISMA_BIN, ...args], {
     cwd,
     env,
     encoding: 'utf8',
-    shell: process.platform === 'win32',
   });
   if (result.status !== 0) {
-    throw new Error(`prisma ${args.join(' ')} failed: ${result.stderr || result.stdout}`);
+    throw new Error('Upgrade migration command failed');
   }
   return result.stdout;
 }
@@ -73,10 +42,9 @@ function buildOldSchemaWorkspace() {
     path.join(prismaDir, 'migration_lock.toml')
   );
 
-  let oldSchema = fs.readFileSync(REPO_SCHEMA_PATH, 'utf8');
-  oldSchema = oldSchema.replace(/\s*\/\/ Phase 9B security hardening \(F-02\):\s*\n\s*tokenVersion\s+Int\s+@default\(0\)\s+@map\("token_version"\)\s*\n/, '\n');
-  oldSchema = oldSchema.replace(/userId\s+Int\?\s+@map\("user_id"\).*$/m, 'userId Int @map("user_id")');
-  oldSchema = oldSchema.replace(/user\s+User\?\s+@relation/m, 'user User @relation');
+  // migrate deploy applies the single copied migration. No current model
+  // definitions should be used to infer or mutate the historical schema.
+  const oldSchema = fs.readFileSync(REPO_SCHEMA_PATH, 'utf8').match(/datasource db \{[^}]+\}/)[0];
   fs.writeFileSync(path.join(prismaDir, 'schema.prisma'), oldSchema, 'utf8');
 
   return { tmpRoot, oldSchemaPath: path.join(prismaDir, 'schema.prisma') };
@@ -97,14 +65,8 @@ async function waitForHealth(baseUrl, timeoutMs = 15000) {
 }
 
 async function main() {
-  const { env, guard } = loadVerifiedUpgradeEnv();
+  const { env, guard } = readTestEnv({ upgrade: true });
   console.log('[upgrade-guard]', JSON.stringify(guard));
-
-  const initChecksum = sha256File(path.join(REPO_MIGRATIONS_DIR, '20261125000000_init', 'migration.sql'));
-  const phase9bChecksum = sha256File(
-    path.join(REPO_MIGRATIONS_DIR, '20261127000000_phase9b_security_hardening', 'migration.sql')
-  );
-  console.log('[repo-checksums]', JSON.stringify({ initChecksum, phase9bChecksum }));
 
   const prisma = new PrismaClient({ datasources: { db: { url: env.DATABASE_URL } } });
   let tmpWorkspace = null;
@@ -126,12 +88,13 @@ async function main() {
 
     // Step 3 & 4: Isolated workspace & apply ONLY 20261125000000_init
     tmpWorkspace = buildOldSchemaWorkspace();
-    const initDeployOut = runPrisma(
+    runPrisma(
       ['migrate', 'deploy', `--schema=${tmpWorkspace.oldSchemaPath}`],
       env,
       tmpWorkspace.tmpRoot
     );
-    console.log('[step4-init-deploy]', initDeployOut.includes('20261125000000_init') ? 'applied' : initDeployOut);
+    const initial = assess(await readCatalog(prisma, guard.databaseName));
+    if (initial.state !== 'INITIAL') throw new Error('Unexpected initial schema');
 
     const postInitTables = await prisma.$queryRawUnsafe(
       "SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename"
@@ -163,7 +126,7 @@ async function main() {
     console.log(
       '[step4-verified]',
       JSON.stringify({
-        applicationTables: 26,
+        applicationTables: initial.applicationTables,
         customConstraints: postInitConstraints.length,
         tokenVersionExists: false,
         auditUserIdNullable: postInitAuditCol.is_nullable,
@@ -230,6 +193,12 @@ async function main() {
       VALUES (${pat.id}, ${prov.id}, ${plans[0].payer_id}, ${plans[0].id}, '2026-10-01'::date, '11', 'OPEN'::"EncounterStatus")
     `;
     const [enc] = await prisma.$queryRawUnsafe('SELECT id FROM "encounters" LIMIT 1');
+    await prisma.$executeRaw`INSERT INTO validation_results (encounter_id,rule_type,status,message)
+      VALUES (${enc.id},'UPGRADE','PASSED','Synthetic legacy result')`;
+    await prisma.$executeRaw`INSERT INTO denial_risks (encounter_id,issue,risk_level,recommended_action)
+      VALUES (${enc.id},'Synthetic legacy risk','LOW','Review')`;
+    await prisma.$executeRaw`INSERT INTO claim_edit_rules (rule_type,code_a,code_b,action)
+      VALUES ('UPGRADE','SYN-A','SYN-B','WARN')`;
     await prisma.$executeRaw`
       INSERT INTO "medical_records" ("encounter_id", "uploaded_by", "file_path", "file_type", "status")
       VALUES (${enc.id}, ${coderUser.id}, '/upgrade/note.pdf', 'application/pdf', 'UPLOADED'::"MedicalRecordStatus")
@@ -259,12 +228,18 @@ async function main() {
     }));
     console.log('[step5-pre-migration]', JSON.stringify({ preCounts, preUserCount: preUserFingerprints.length }));
 
-    // Step 6: Apply 20261127000000_phase9b_security_hardening via repo prisma migrate deploy
-    const upgradeDeployOut = runPrisma(['migrate', 'deploy'], env, BACKEND_ROOT);
-    console.log(
-      '[step6-upgrade-deploy]',
-      upgradeDeployOut.includes('20261127000000_phase9b_security_hardening') ? 'applied' : upgradeDeployOut
-    );
+    // Step 6: apply forward migrations on this dedicated upgrade target.
+    runPrisma(['migrate', 'deploy'], env, BACKEND_ROOT);
+    const upgraded = assess(await readCatalog(prisma, guard.databaseName));
+    assertCompatible(upgraded);
+    if (await prisma.validationRun.count() !== 0
+      || await prisma.validationResult.count({ where: {
+        encounterId: enc.id, ruleType: 'UPGRADE', status: 'PASSED', runId: null, codingSnapshotHash: null,
+      } }) !== 1
+      || await prisma.denialRisk.count({ where: { encounterId: enc.id, riskLevel: 'LOW', runId: null } }) !== 1
+      || await prisma.claimEditRule.count({ where: {
+        ruleType: 'UPGRADE', effectiveDate: null, endDate: null, modifierCode: null,
+      } }) !== 1) throw new Error('Legacy validation or claim edit preservation failed');
 
     const postUsers = await prisma.user.findMany({ orderBy: { id: 'asc' } });
     const postCounts = {
@@ -305,10 +280,7 @@ async function main() {
         'users_approved_requires_role'
       )
     `);
-    const migRows = await prisma.$queryRawUnsafe(
-      'SELECT migration_name, checksum, finished_at, rolled_back_at FROM "_prisma_migrations" ORDER BY started_at ASC'
-    );
-    if (postAuditCol.is_nullable !== 'YES' || postConstraints.length !== 5 || migRows.length !== 2) {
+    if (postAuditCol.is_nullable !== 'YES' || postConstraints.length !== 5) {
       throw new Error('Post-upgrade schema/constraint/migration history check failed');
     }
     console.log(
@@ -320,14 +292,7 @@ async function main() {
         auditActorIdsPreserved: true,
         auditUserIdNullable: postAuditCol.is_nullable,
         customConstraints: postConstraints.length,
-        migrations: migRows.map((m) => ({
-          name: m.migration_name,
-          checksumMatch:
-            m.migration_name === '20261125000000_init'
-              ? m.checksum.toUpperCase() === initChecksum
-              : m.checksum.toUpperCase() === phase9bChecksum,
-          rolledBackAt: m.rolled_back_at,
-        })),
+        schema: upgraded,
       })
     );
 
@@ -482,6 +447,11 @@ async function main() {
     const finalTokenCols = await prisma.$queryRawUnsafe(
       "SELECT COUNT(*)::int AS c FROM information_schema.columns WHERE table_schema='public' AND table_name='users' AND column_name='token_version'"
     );
+    assertCompatible(assess(await readCatalog(prisma, guard.databaseName)));
+    if (finalMigCount !== require('./database-contract').migrations.length ||
+        finalTokenCols[0].c !== 1 || !idempOut.includes('No pending migrations to apply')) {
+      throw new Error('Upgrade idempotency failed');
+    }
     console.log(
       '[step10-idempotency]',
       JSON.stringify({
@@ -499,6 +469,6 @@ async function main() {
 }
 
 main().catch((err) => {
-  console.error('[upgrade-test] Error:', err.message);
+  console.error('[upgrade-test] Failed. Check isolated upgrade target and schema verification.');
   process.exit(1);
 });

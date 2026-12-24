@@ -22,7 +22,12 @@ function uniqueNpi() {
 function createTracker() {
   return {
     auditLogIds: [],
+    chatSessionIds: [],
+    claimEditRuleIds: [],
+    payerRuleIds: [],
+    cptCodes: [],
     codingSuggestionIds: [],
+    validationRunIds: [],
     validationResultIds: [],
     denialRiskIds: [],
     reportIds: [],
@@ -42,6 +47,15 @@ function createTracker() {
 async function cleanupTracked(tracker) {
   if (!tracker) return;
 
+  if (tracker.chatSessionIds.length) {
+    await prisma.chatSession.deleteMany({ where: { id: { in: tracker.chatSessionIds } } });
+  }
+  if (tracker.claimEditRuleIds.length) {
+    await prisma.claimEditRule.deleteMany({ where: { id: { in: tracker.claimEditRuleIds } } });
+  }
+  if (tracker.payerRuleIds.length) {
+    await prisma.payerRule.deleteMany({ where: { id: { in: tracker.payerRuleIds } } });
+  }
   if (tracker.auditLogIds.length > 0) {
     await prisma.auditLog.deleteMany({ where: { id: { in: tracker.auditLogIds } } });
   }
@@ -82,6 +96,22 @@ async function cleanupTracked(tracker) {
       where: { id: { in: tracker.denialRiskIds } },
     });
   }
+  if (tracker.encounterIds.length > 0) {
+    await prisma.validationResult.deleteMany({
+      where: { encounterId: { in: tracker.encounterIds } },
+    });
+    await prisma.denialRisk.deleteMany({
+      where: { encounterId: { in: tracker.encounterIds } },
+    });
+    await prisma.validationRun.deleteMany({
+      where: { encounterId: { in: tracker.encounterIds } },
+    });
+  }
+  if (tracker.validationRunIds.length > 0) {
+    await prisma.validationRun.deleteMany({
+      where: { id: { in: tracker.validationRunIds } },
+    });
+  }
   if (tracker.reportIds.length > 0) {
     await prisma.report.deleteMany({ where: { id: { in: tracker.reportIds } } });
   }
@@ -116,6 +146,9 @@ async function cleanupTracked(tracker) {
     await prisma.rateReference.deleteMany({
       where: { id: { in: tracker.rateReferenceIds } },
     });
+  }
+  if (tracker.cptCodes.length) {
+    await prisma.cptCode.deleteMany({ where: { code: { in: tracker.cptCodes } } });
   }
   if (tracker.insurancePlanIds.length > 0) {
     await prisma.insurancePlan.deleteMany({

@@ -36,7 +36,8 @@ async function run(recordId, user, ip) {
       await audit(tx, user, AUDIT_ACTIONS.AI_ANALYSIS_STARTED, AUDIT_ENTITIES.AI_ANALYSIS, row.id, ip);
       return row;
     });
-    const { model, output } = text === null ? await llm.analyzePdf(bytes) : await llm.analyze(text);
+    const { model, output, sourceText } = text === null ? await llm.analyzePdf(bytes) : await llm.analyze(text);
+    const evidence = text ?? sourceText;
     // Validate every suggested code against the official code library stored in this database.
     // Never insert hallucinated codes or unknown modifiers as valid coding suggestions.
     const approved = [];
@@ -50,7 +51,7 @@ async function run(recordId, user, ip) {
       for (const candidate of output[field]) {
         const exists = await prisma[lookup].findUnique({ where: { code: candidate.code } });
         const key = JSON.stringify([type, candidate.code, candidate.units, [...new Set(candidate.modifiers || [])].sort()]);
-        if (!exists || seen.has(key) || (text !== null && !text.includes(candidate.supportingText))) continue;
+        if (!exists || seen.has(key) || (evidence != null && !evidence.includes(candidate.supportingText))) continue;
         seen.add(key);
         const modifierCodes = [];
         if (type !== 'ICD10') {

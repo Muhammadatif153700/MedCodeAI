@@ -20,6 +20,11 @@ exports.list = asyncHandler(async (req, res) => {
   return sendSuccess(res, HTTP.OK, items, meta);
 });
 
+exports.followUp = asyncHandler(async (req, res) => {
+  const { items, meta } = await service.list({ ...schemas.followUp.parse(req.query), needsFollowUp: true });
+  return sendSuccess(res, HTTP.OK, items, meta);
+});
+
 exports.get = asyncHandler(async (req, res) => {
   return sendSuccess(res, HTTP.OK, { claim: await service.get(req.params.id) });
 });

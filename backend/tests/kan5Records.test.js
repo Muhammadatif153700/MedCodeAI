@@ -49,6 +49,16 @@ describe('KAN-5 medical record storage service',()=>{
       .rejects.toMatchObject({code:'INVALID_FILE'});
     expect(mockFs.writeFile).not.toHaveBeenCalled();
   });
+  test('large base64 PDF is bounded without a recursive regular expression', async () => {
+    const bytes = Buffer.alloc(10 * 1024 * 1024 + 1);
+    bytes.write('%PDF-1.4');
+    const upload = data => service.upload({
+      ...input, fileName: 'visit.pdf', mimeType: 'application/pdf', contentBase64: data.toString('base64'),
+    }, user, null);
+    await expect(upload(bytes)).rejects.toMatchObject({ code: 'INVALID_FILE_SIZE' });
+    await expect(upload(bytes.subarray(1, 2 * 1024 * 1024))).rejects.toMatchObject({ code: 'INVALID_FILE' });
+    await expect(upload(bytes.subarray(0, -1))).resolves.toMatchObject({ id: 9 });
+  });
   test('rejects file extension mismatch',async()=>{
     await expect(service.upload({...input,fileName:'visit.pdf'},user,null))
       .rejects.toMatchObject({code:'INVALID_FILE_EXTENSION'});

@@ -33,7 +33,9 @@ function stopReason(error) {
   return null;
 }
 async function main() {
-  require('dotenv').config({ path: path.join(__dirname, '../.env'), quiet: true });
+  if (process.env.MEDCODE_EVAL_PRIVATE_ENV !== '1') {
+    require('dotenv').config({ path: path.join(__dirname, '../.env'), quiet: true });
+  }
   verify();
   const mode = process.argv[2] || 'verify';
   const train = cases.filter(row=>row.split==='train'), test = cases.filter(row=>row.split==='test');
@@ -47,11 +49,16 @@ async function main() {
   if (mode !== 'evaluate') throw Error('Use verify, export, or evaluate');
   const config = llmConfig(), {model} = config;
   const delay = evaluationDelay(config);
+  // Continue an interrupted, paced evaluation without repeating completed calls.
+  // A suffix has no independent passing score; keep the original per-case log.
+  const after = process.argv.find(arg => arg.startsWith('--after='))?.slice(8);
+  const start = after === undefined ? 0 : test.findIndex(row => row.id === after) + 1;
+  if (after !== undefined && (!start || start >= test.length)) throw Error('Invalid continuation case');
   let correct=0, codesCorrect=0, errors=0, evaluated=0;
-  for (const row of test) {
+  for (const row of test.slice(start)) {
     if (evaluated && delay) await new Promise(resolve => setTimeout(resolve, delay));
     try {
-      const {output}=await analyze(row.note, { allowFallback: false });
+      const {output}=await analyze(row.note, { allowFallback: false, retry: false });
       const match=score(row.expected,output,row.note);
       if (match) correct++;
       if (JSON.stringify(keys(row.expected)) === JSON.stringify(keys(output))) codesCorrect++;
@@ -62,7 +69,7 @@ async function main() {
       console.log(JSON.stringify({id:row.id,match,...details}));
       evaluated++;
     } catch (error) {
-      console.log(JSON.stringify({id:row.id,match:false,error:error.code || 'REQUEST_FAILED',upstreamStatus:error.upstreamStatus}));
+      console.log(JSON.stringify({id:row.id,match:false,error:error.code || 'REQUEST_FAILED',upstreamStatus:error.upstreamStatus,transport:error.transport}));
       const reason = stopReason(error);
       if (reason) {
         console.log(JSON.stringify({model, status:'incomplete', reason, correct, codesCorrect, total:test.length, evaluated, errors, blockedCase:row.id}));
@@ -71,6 +78,10 @@ async function main() {
       evaluated++;
       errors++;
     }
+  }
+  if (start) {
+    console.log(JSON.stringify({model,status:'segment',after,evaluated,correct,codesCorrect,errors,total:test.length}));
+    return;
   }
   const accuracy=correct/test.length;
   console.log(JSON.stringify({model,metric:'case-exact code/type/units/modifiers + verbatim evidence',correct,codesCorrect,codeAccuracy:codesCorrect/test.length,total:test.length,errors,accuracy,passed:accuracy>0.8 && errors===0}));

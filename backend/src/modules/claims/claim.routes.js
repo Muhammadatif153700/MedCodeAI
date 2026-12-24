@@ -16,6 +16,7 @@ const billing = [authenticate, authorize(ROLES.BILLING_SPECIALIST), (_req, res, 
 router.get('/encounters/:id/claim-form', ...billing, validate({ params }), controller.preview);
 router.post('/encounters/:id/claims', ...billing, validate({ params, body: schemas.form }), controller.prepare);
 router.get('/claims', ...billing, validate({ query: schemas.list }), controller.list);
+router.get('/claims/follow-up', ...billing, validate({ query: schemas.followUp }), controller.followUp);
 router.get('/claims/:id', ...billing, validate({ params }), controller.get);
 router.patch('/claims/:id', ...billing, validate({ params, body: schemas.edit }), controller.edit);
 router.post('/claims/:id/submit', ...billing, validate({ params, body: schemas.submit }), controller.submit);

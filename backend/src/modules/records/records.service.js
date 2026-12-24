@@ -21,7 +21,8 @@ async function find(id, db = prisma) {
   return record;
 }
 function decodeBase64(value) {
-  if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value)) {
+  // Avoid a repeated group that can exhaust the regex stack on multi-MiB PDFs.
+  if (value.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(value)) {
     throw fail('INVALID_FILE', 'File content must be valid base64');
   }
   const bytes = Buffer.from(value, 'base64');
@@ -30,7 +31,7 @@ function decodeBase64(value) {
 }
 function verifyFile(bytes, mimeType) {
   if (mimeType === 'application/pdf') {
-    if (bytes.subarray(0, 5).toString('ascii') !== '%PDF-') throw fail('INVALID_FILE', 'Invalid PDF signature');
+    if (bytes.subarray(0, 5).toString('latin1') !== '%PDF-') throw fail('INVALID_FILE', 'Invalid PDF signature');
   } else if (mimeType === 'text/plain') {
     const value = bytes.toString('utf8');
     if (value.includes('\uFFFD') || value.includes('\0')) throw fail('INVALID_FILE', 'Invalid UTF-8 text file');

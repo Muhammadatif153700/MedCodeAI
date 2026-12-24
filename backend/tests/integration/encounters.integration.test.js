@@ -16,6 +16,7 @@ const {
   markClaimSubmitted,
   closeEncounter,
 } = require('../../src/modules/encounters');
+const { loadCurrentValidationSnapshot } = require('../../src/modules/validation/validation.snapshot');
 
 describe('Integration: Encounters & Lifecycle (Real PostgreSQL)', () => {
   const suiteTracker = createTracker();
@@ -328,13 +329,65 @@ describe('Integration: Encounters & Lifecycle (Real PostgreSQL)', () => {
       code: 'INVALID_STATUS_TRANSITION',
     });
 
-    // Replace FAILED row with PASSED (simulating KAN-6 revalidation) -> markValidated succeeds
-    await prisma.validationResult.update({
-      where: { id: valFail.id },
-      data: { status: 'PASSED', message: 'Passed revalidation' },
+    // Fresh scoped run matching the current snapshot is required. A FAILED run
+    // blocks; a newer passing revalidation run succeeds while history is preserved.
+    const current = await loadCurrentValidationSnapshot(prisma, enc1.id);
+    const failedRun = await prisma.validationRun.create({
+      data: {
+        encounterId: enc1.id,
+        snapshotHash: current.snapshotHash,
+        snapshotJson: current.snapshot,
+        overallStatus: 'FAILED',
+        modelVersion: 'deterministic-v2.0',
+      },
     });
+    tracker.validationRunIds.push(failedRun.id);
+    const failedScopedResult = await prisma.validationResult.create({
+      data: {
+        encounterId: enc1.id,
+        runId: failedRun.id,
+        codingSnapshotHash: current.snapshotHash,
+        ruleType: 'CODING',
+        status: 'FAILED',
+        message: 'Failed scoped check',
+        modelVersion: 'deterministic-v2.0',
+      },
+    });
+    tracker.validationResultIds.push(failedScopedResult.id);
+    await expect(markValidated(enc1.id, billingActor)).rejects.toMatchObject({
+      statusCode: 400,
+      code: 'VALIDATION_NOT_PASSED',
+    });
+
+    const passedRun = await prisma.validationRun.create({
+      data: {
+        encounterId: enc1.id,
+        snapshotHash: current.snapshotHash,
+        snapshotJson: current.snapshot,
+        overallStatus: 'PASSED',
+        modelVersion: 'deterministic-v2.0',
+      },
+    });
+    tracker.validationRunIds.push(passedRun.id);
+    const passedScopedResult = await prisma.validationResult.create({
+      data: {
+        encounterId: enc1.id,
+        runId: passedRun.id,
+        codingSnapshotHash: current.snapshotHash,
+        ruleType: 'CODING',
+        status: 'PASSED',
+        message: 'Passed revalidation',
+        modelVersion: 'deterministic-v2.0',
+      },
+    });
+    tracker.validationResultIds.push(passedScopedResult.id);
     const validated = await markValidated(enc1.id, billingActor);
     expect(validated.status).toBe('VALIDATED');
+    expect(
+      await prisma.validationResult.count({
+        where: { encounterId: enc1.id, runId: failedRun.id, status: 'FAILED' },
+      })
+    ).toBe(1);
 
     // markClaimSubmitted blocked without SUBMITTED claim + externalRef
     const draftClaim = await prisma.claim.create({

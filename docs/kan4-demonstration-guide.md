@@ -60,7 +60,7 @@
 
 ## 4. Explaining Reliability & Security Guarantees
 
-- **PostgreSQL Persistence & Constraints:** 26 tables, 5 custom constraints (`coding_suggestions_code_reference_check`, `coding_suggestions_units_positive`, `encounters_plan_payer_fkey`, `rate_references_rate_non_negative`, `users_approved_requires_role`), verified by real PostgreSQL tests (`npm --prefix backend run test:integration`).
+- **PostgreSQL persistence:** The initial 26 application tables and five custom constraints remain. Validation freshness adds `validation_runs` for a total of 27. Check the [guarded integration guide](integration-testing-guide.md) before testing.
 - **Transaction Rollback:** Mutations and `AuditService.log(..., { tx })` execute atomically; any audit or constraint failure rolls back the business write.
 - **Concurrency:** `Serializable` transactions prevent double password changes, concurrent admin self/last-admin lockouts, and duplicate `startCoding` transitions.
 

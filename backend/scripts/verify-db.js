@@ -1,5 +1,6 @@
 const { PrismaClient } = require('@prisma/client');
 const { env, assertDatabaseConfigured } = require('../src/config/env');
+const { readCatalog, assess, assertCompatible } = require('./database-contract');
 
 async function verifyConnection(label, url) {
   if (!url) {
@@ -15,7 +16,6 @@ async function verifyConnection(label, url) {
       SELECT
         1 AS ok,
         current_database() AS database_name,
-        current_user AS db_user,
         inet_server_port() AS server_port,
         version() AS pg_version
     `;
@@ -25,7 +25,7 @@ async function verifyConnection(label, url) {
     const sslMode = parsed.searchParams.get('sslmode') || 'default';
 
     console.log(
-      `[${label}] connected=true pooler=${isPooler} sslmode=${sslMode} db=${row.database_name} user=${row.db_user} port=${row.server_port}`
+      `[${label}] connected=true pooler=${isPooler} sslmode=${sslMode} db=${row.database_name} port=${row.server_port}`
     );
   } finally {
     await client.$disconnect();
@@ -33,6 +33,7 @@ async function verifyConnection(label, url) {
 }
 
 async function main() {
+  if (env.NODE_ENV === 'test') throw new Error('Use test:db:verify for tests');
   assertDatabaseConfigured(env);
 
   const pooledParsed = new URL(env.DATABASE_URL);
@@ -60,26 +61,9 @@ async function main() {
     console.log(`[TABLES] count=${tables.length} names=${tables.map((t) => t.table_name).join(',') || 'none'}`);
 
     if (process.argv.includes('--full')) {
-      const constraints = await checkClient.$queryRaw`
-        SELECT conname
-        FROM pg_constraint
-        WHERE conname IN (
-          'coding_suggestions_units_positive',
-          'coding_suggestions_code_reference_check',
-          'rate_references_rate_non_negative',
-          'encounters_plan_payer_fkey',
-          'users_approved_requires_role'
-        )
-        ORDER BY conname
-      `;
-      console.log(`[CONSTRAINTS] count=${constraints.length} names=${constraints.map((c) => c.conname).join(',')}`);
-
-      const migrations = await checkClient.$queryRaw`
-        SELECT migration_name, checksum, finished_at, rolled_back_at, applied_steps_count
-        FROM _prisma_migrations
-        ORDER BY started_at
-      `;
-      console.log(`[MIGRATIONS] ${JSON.stringify(migrations)}`);
+      const report = assess(await readCatalog(checkClient, pooledParsed.pathname.slice(1)));
+      console.log('[SCHEMA]', JSON.stringify(report));
+      assertCompatible(report);
 
       const counts = {
         roles: await checkClient.role.count(),
@@ -101,6 +85,13 @@ async function main() {
         codingSuggestions: await checkClient.codingSuggestion.count(),
         suggestionModifiers: await checkClient.suggestionModifier.count(),
         validationResults: await checkClient.validationResult.count(),
+        validationRuns: await checkClient.validationRun.count(),
+        denialRisks: await checkClient.denialRisk.count(),
+        reports: await checkClient.report.count(),
+        claimStatusHistory: await checkClient.claimStatusHistory.count(),
+        auditLogs: await checkClient.auditLog.count(),
+        chatSessions: await checkClient.chatSession.count(),
+        chatMessages: await checkClient.chatMessage.count(),
         claims: await checkClient.claim.count(),
       };
       console.log(`[COUNTS] ${JSON.stringify(counts)}`);

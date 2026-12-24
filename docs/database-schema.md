@@ -4,19 +4,19 @@
 
 ---
 
-## 1. Verified Table Count & 25-vs-26 Discrepancy Resolution
+## 1. Verified Table Count & 25-vs-27 Resolution
 
-The Deliverable 2 PDF text (pp. 5, 23) states *"25 tables"*, but **Figure 5 (Section 3.3 ERD, p. 23) explicitly defines 26 distinct tables** across 7 color-coded modules:
+The Deliverable 2 PDF text (pp. 5, 23) states *"25 tables"*, and **Figure 5 (Section 3.3 ERD, p. 23) defines 26 distinct tables**. Phase 3 adds one additive table (`validation_runs`), bringing the schema to **27 models/tables** across 7 modules:
 
 1. **Users & Access (3):** `roles`, `users`, `audit_logs`
 2. **Patients & Encounters (4):** `patients`, `providers`, `encounters`, `medical_records`
 3. **AI & Coding (3):** `ai_analyses`, `coding_suggestions`, `suggestion_modifiers`
 4. **Code Libraries (4):** `icd10_codes`, `cpt_codes`, `hcpcs_codes`, `modifiers`
 5. **Payers & Rules (5):** `payers`, `insurance_plans`, `payer_rules`, `rate_references`, `claim_edit_rules`
-6. **Validation, Reports & Claims (5):** `validation_results`, `denial_risks`, `reports`, `claims`, `claim_status_history`
+6. **Validation, Reports & Claims (6):** `validation_runs`, `validation_results`, `denial_risks`, `reports`, `claims`, `claim_status_history`
 7. **Chatbot (2):** `chat_sessions`, `chat_messages`
 
-All **26 tables** are preserved in `backend/prisma/schema.prisma`.
+The current Prisma schema defines **27 application tables** (28 with `_prisma_migrations`). [Phase 6B verification](phase6b-postgresql-verification.md) confirmed the isolated test database reached this stage after `20261223000000_validation_freshness`. See [schema stages](integration-testing-guide.md#schema-stages-and-approval-boundary) for the expected migration history.
 
 ---
 
@@ -43,13 +43,14 @@ All **26 tables** are preserved in `backend/prisma/schema.prisma`.
 | 17 | `payer_rules` | `PayerRule` | KAN-6 (Atif) | `id` (Int) | `payer_id`, `plan_id` (optional) | FR-17 |
 | 18 | `rate_references` | `RateReference` | KAN-6 (Atif) | `id` (Int) | `payer_id` → `payers.id` | FR-19, FR-22 |
 | 19 | `claim_edit_rules` | `ClaimEditRule` | KAN-6 (Atif) | `id` (Int) | *(Standalone, no FKs)* | FR-17, FR-20 |
-| 20 | `validation_results` | `ValidationResult` | KAN-6 (Atif) | `id` (Int) | `encounter_id` → `encounters.id` | FR-20 |
-| 21 | `denial_risks` | `DenialRisk` | KAN-6 (Atif) | `id` (Int) | `encounter_id` → `encounters.id` | FR-21 |
-| 22 | `reports` | `Report` | KAN-7 (Haseeb) | `id` (Int) | `encounter_id`, `generated_by` → `users.id` | FR-23, FR-24 |
-| 23 | `claims` | `Claim` | KAN-7 (Haseeb) | `id` (Int) | `encounter_id`, `submitted_by` (optional) | FR-25–FR-27 |
-| 24 | `claim_status_history` | `ClaimStatusHistory` | KAN-7 (Haseeb) | `id` (Int) | `claim_id` → `claims.id` | FR-27 |
-| 25 | `chat_sessions` | `ChatSession` | *Unassigned (Open)* | `id` (Int) | `user_id` → `users.id` | FR-28 |
-| 26 | `chat_messages` | `ChatMessage` | *Unassigned (Open)* | `id` (Int) | `session_id` → `chat_sessions.id` | FR-28 |
+| 20 | `validation_runs` | `ValidationRun` | KAN-6 (Atif) | `id` (Int) | `encounter_id` → `encounters.id` | FR-20 |
+| 21 | `validation_results` | `ValidationResult` | KAN-6 (Atif) | `id` (Int) | `encounter_id`, `run_id` (optional) | FR-20 |
+| 22 | `denial_risks` | `DenialRisk` | KAN-6 (Atif) | `id` (Int) | `encounter_id`, `run_id` (optional) | FR-21 |
+| 23 | `reports` | `Report` | KAN-7 (Haseeb) | `id` (Int) | `encounter_id`, `generated_by` → `users.id` | FR-23, FR-24 |
+| 24 | `claims` | `Claim` | KAN-7 (Haseeb) | `id` (Int) | `encounter_id`, `submitted_by` (optional) | FR-25—FR-27 |
+| 25 | `claim_status_history` | `ClaimStatusHistory` | KAN-7 (Haseeb) | `id` (Int) | `claim_id` → `claims.id` | FR-27 |
+| 26 | `chat_sessions` | `ChatSession` | *Unassigned (Open)* | `id` (Int) | `user_id` → `users.id` | FR-28 |
+| 27 | `chat_messages` | `ChatMessage` | *Unassigned (Open)* | `id` (Int) | `session_id` → `chat_sessions.id` | FR-28 |
 
 ---
 
@@ -65,6 +66,10 @@ All **26 tables** are preserved in `backend/prisma/schema.prisma`.
 | `coding_suggestions.reviewed_by` | Mandatory-looking FK line | Nullable `Int?` | A suggestion starts as `SUGGESTED` before any Reviewer acts (`UC-12`–`UC-15`). |
 | `users.token_version` | Not shown | `Int @default(0)` (`Phase 9B`) | Enables immediate JWT revocation on password, role, or active-status changes (`F-02`). |
 | `audit_logs.user_id` | Non-nullable `Int` | Nullable `Int?` (`Phase 9B`) | Allows persisting `USER_LOGIN_FAILED` for unknown-email attempts without fabricating a user ID (`F-05`). |
+| `validation_runs` | Not shown | New table (`Phase 3`) | Durable validation run identity (`snapshotHash`, `snapshotJson`, `overallStatus`, `modelVersion`, `createdAt`) for freshness gating. |
+| `validation_results.run_id` / `coding_snapshot_hash` / `created_at` | Not shown | Nullable additive columns (`Phase 3`) | Scopes results to a run and snapshot; legacy rows with `run_id = null` require revalidation. |
+| `denial_risks.run_id` / `created_at` | Not shown | Nullable additive columns (`Phase 3`) | Scopes denial risks to a run; legacy rows ignored by freshness. |
+| `claim_edit_rules.effective_date` / `end_date` / `modifier_code` | Not shown | Nullable additive columns (`Phase 3`) | Date-window and required-modifier semantics; nulls mean always effective / no specific modifier for legacy rows. |
 
 *(Note: `encounters_plan_payer_fkey` remains an intentional PostgreSQL-only composite FK in `20261125000000_init/migration.sql`.)*
 

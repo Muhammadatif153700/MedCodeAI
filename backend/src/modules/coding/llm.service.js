@@ -1,5 +1,6 @@
 const { z } = require('zod');
 const ApiError = require('../../utils/ApiError');
+const { llmConfig, localFallback } = require('../../config/llm');
 
 const code = z.object({
   code: z.string().trim().min(1).max(20),
@@ -50,31 +51,6 @@ const localSchema = obj({
     medications: arr({type:'string'},30), summary: str(4000) }),
   icd10: arr(obj(baseCode),30), cpt: arr(procedureCode,30), hcpcs: arr(procedureCode,30),
 });
-const LOCAL_ENDPOINT = 'http://127.0.0.1:11434/api/chat';
-
-function llmConfig() {
-  const provider = process.env.MEDCODE_LLM_PROVIDER || 'openai';
-  if (provider === 'ollama') {
-    return { provider, endpoint: LOCAL_ENDPOINT, model: process.env.MEDCODE_LLM_MODEL || 'qwen2.5:3b' };
-  }
-  if (provider === 'gemini') {
-    const key = process.env.MEDCODE_LLM_API_KEY || process.env.GEMINI_API_KEY;
-    const model = process.env.MEDCODE_LLM_MODEL;
-    if (!key) throw new ApiError(503, 'LLM_NOT_CONFIGURED', 'Gemini API key has not been configured');
-    if (!model || !/^gemini-[a-z0-9.-]+$/.test(model)) throw new ApiError(503, 'LLM_CONFIGURATION_ERROR', 'Choose an available Gemini model in AI Studio');
-    return { provider, key, model, endpoint: 'https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent' };
-  }
-  if (provider !== 'openai') throw new ApiError(503, 'LLM_CONFIGURATION_ERROR', 'Unsupported LLM provider');
-  const key = process.env.MEDCODE_LLM_API_KEY || process.env.OPENAI_API_KEY;
-  const endpoint = process.env.MEDCODE_LLM_URL || 'https://api.openai.com/v1/chat/completions';
-  const model = process.env.MEDCODE_LLM_MODEL || 'gpt-4o-mini';
-  if (!key) throw new ApiError(503, 'LLM_NOT_CONFIGURED', 'External LLM API key has not been configured');
-  let url;
-  try { url = new URL(endpoint); } catch { throw new ApiError(503, 'LLM_CONFIGURATION_ERROR', 'Invalid LLM URL'); }
-  if (url.protocol !== 'https:' && !(process.env.NODE_ENV === 'test' && url.protocol === 'http:'))
-    throw new ApiError(503, 'LLM_CONFIGURATION_ERROR', 'LLM URL must use HTTPS');
-  return { provider, key, endpoint: url.href, model };
-}
 
 // Only enable provider-specific options on the exact Groq API origin.
 function isGroq(config) {
@@ -127,7 +103,7 @@ function resolveEvidence(output, excerpts) {
   return output;
 }
 
-function createRequest(config, messages) {
+function createRequest(config, messages, structured) {
   const headers = { 'content-type': 'application/json' };
   if (config.provider === 'gemini') {
     headers['x-goog-api-key'] = config.key;
@@ -141,6 +117,9 @@ function createRequest(config, messages) {
       generationConfig: { temperature: 0, responseMimeType: 'application/json', maxOutputTokens: 4096 } } };
   }
   if (config.provider === 'ollama') {
+    if (structured) return { headers, body: {
+      model: config.model, stream: false, format: structured.format, messages, options: { temperature: 0 },
+    } };
     return { headers, body: {
       model: config.model, stream: false, format: localSchema,
       options: { temperature: 0 },
@@ -149,7 +128,7 @@ function createRequest(config, messages) {
     } };
   }
   headers.authorization = 'Bearer ' + config.key;
-  const strict = isGroq(config) && groqStrictModels.has(config.model);
+  const strict = !structured && isGroq(config) && groqStrictModels.has(config.model);
   const excerpts = strict ? sourceExcerpts(messages[1].content) : null;
   const response_format = strict
     ? { type: 'json_schema', json_schema: {
@@ -173,19 +152,45 @@ function createRequest(config, messages) {
   return { headers, body: { model: config.model, temperature: 0, response_format, messages: guidedMessages }, excerpts };
 }
 
-async function callProvider(messages, config) {
-  const { headers, body, excerpts } = createRequest(config, messages);
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), config.provider === 'ollama' ? 180000 : 60000);
-  try {
-    let response;
+// One retry within the original deadline. Never replay a prediction, an
+// ambiguous socket failure, a quota response, or a server-specified wait.
+async function transport(config, request, retry) {
+  const canRetry = retry && isGroq(config);
+  for (let attempt = 0; ; attempt++) {
     try {
-      response = await fetch(config.endpoint, { method: 'POST', headers, body: JSON.stringify(body), signal: controller.signal, redirect: 'error' });
+      const response = await fetch(config.endpoint, request);
+      if (!canRetry || attempt || ![502, 503, 504].includes(response.status) ||
+          response.headers?.get('retry-after') != null) return response;
+      await response.body?.cancel();
     } catch (error) {
-      throw new ApiError(503, error.name === 'AbortError' ? 'LLM_TIMEOUT' : 'LLM_UNAVAILABLE', 'AI coding service did not respond');
+      const cause = error.cause?.code;
+      const transient = ['EAI_AGAIN', 'UND_ERR_CONNECT_TIMEOUT', 'ECONNREFUSED'].includes(cause);
+      if (!canRetry || attempt || !transient || request.signal.aborted) {
+        const failure = new ApiError(503, request.signal.aborted || error.name === 'AbortError'
+          ? 'LLM_TIMEOUT' : 'LLM_UNAVAILABLE', 'AI coding service did not respond');
+        failure.transport = transient ? cause : 'FETCH_FAILED';
+        throw failure;
+      }
     }
+    await new Promise(resolve => setTimeout(resolve, 1000));
+    if (request.signal.aborted) throw new ApiError(503, 'LLM_TIMEOUT', 'AI coding service did not respond');
+  }
+}
+
+async function callProvider(messages, config, structured, retry = true) {
+  const { headers, body, excerpts } = createRequest(config, messages, structured);
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), structured?.timeoutMs ?? (config.provider === 'ollama' ? 180000 : 60000));
+  try {
+    const response = await transport(config, {
+      method: 'POST', headers, body: JSON.stringify(body), signal: controller.signal, redirect: 'error',
+    }, retry);
     if (response.status === 429) throw new ApiError(429, 'LLM_RATE_LIMITED', 'Provider quota reached; wait before retrying');
-    if (response.status === 503) throw new ApiError(503, 'LLM_UNAVAILABLE', 'AI coding service is temporarily unavailable');
+    if (response.status === 503) {
+      const error = new ApiError(503, 'LLM_UNAVAILABLE', 'AI coding service is temporarily unavailable');
+      error.upstreamStatus = 503;
+      throw error;
+    }
     if (!response.ok) {
       const error = new ApiError(502, 'LLM_UPSTREAM_ERROR', 'AI coding provider returned an error');
       error.upstreamStatus = response.status;
@@ -197,7 +202,7 @@ async function callProvider(messages, config) {
         ? data.candidates[0].content.parts.filter(part => !part.thought && typeof part.text === 'string').map(part => part.text).join('')
         : config.provider === 'ollama' ? data.message.content : data.choices[0].message.content;
       const raw = JSON.parse(content);
-      const parsed = resultSchema.safeParse(excerpts ? resolveEvidence(raw, excerpts) : raw);
+      const parsed = (structured?.schema ?? resultSchema).safeParse(excerpts ? resolveEvidence(raw, excerpts) : raw);
       if (!parsed.success) throw new Error('Invalid AI payload');
       return { model: config.model, output: parsed.data };
     } catch (error) {
@@ -209,32 +214,42 @@ async function callProvider(messages, config) {
 
 // One CPU inference at a time: avoids overloading 8 GB development machines.
 let localBusy = false;
-async function callLocal(messages, config) {
+async function callLocal(messages, config, structured) {
   if (localBusy) throw new ApiError(503, 'LLM_LOCAL_BUSY', 'Local model is busy; retry shortly');
   localBusy = true;
-  try { return await callProvider(messages, config); }
+  try { return await callProvider(messages, config, structured); }
   finally { localBusy = false; }
 }
 
-async function analyze(text, { allowFallback = true } = {}) {
+async function requestStructured(messages, options) {
+  const config = llmConfig();
+  const call = config.provider === 'ollama' ? callLocal : callProvider;
+  return (await call(messages, config, options)).output;
+}
+
+async function analyze(text, { allowFallback = true, retry = true } = {}) {
   if (typeof text !== 'string' || !text.trim() || text.length > 40000)
     throw new ApiError(400, 'INVALID_CLINICAL_TEXT', 'Clinical text must contain 1 to 40000 characters');
   const messages = [{role:'system', content:SYSTEM_PROMPT}, {role:'user', content:text}];
   const config = llmConfig();
   if (config.provider === 'ollama') return callLocal(messages, config);
-  try { return await callProvider(messages, config); }
+  try { return await callProvider(messages, config, undefined, retry); }
   catch (error) {
-    const fallback = process.env.MEDCODE_LLM_FALLBACK_MODEL;
+    const fallback = localFallback();
     if (!allowFallback || config.provider !== 'gemini' || !fallback ||
         !['LLM_RATE_LIMITED', 'LLM_UNAVAILABLE', 'LLM_TIMEOUT'].includes(error.code)) throw error;
-    return callLocal(messages, { provider: 'ollama', model: fallback, endpoint: LOCAL_ENDPOINT });
+    return callLocal(messages, fallback);
   }
 }
 async function analyzePdf(bytes) {
   if (!Buffer.isBuffer(bytes) || !bytes.length || bytes.length > 10 * 1024 * 1024 ||
-      bytes.subarray(0, 5).toString('ascii') !== '%PDF-')
+      bytes.subarray(0, 5).toString('latin1') !== '%PDF-')
     throw new ApiError(400, 'INVALID_PDF', 'Expected a valid PDF file under 10 MiB');
   const config = llmConfig();
+  if (isGroq(config)) {
+    const sourceText = await require('./pdf-text').extractText(bytes);
+    return { ...await analyze(sourceText, { allowFallback: false }), sourceText };
+  }
   if (config.provider === 'ollama') throw new ApiError(422, 'LLM_PDF_UNSUPPORTED', 'Local text model cannot process PDF; use synthetic TXT or Gemini');
   return callProvider([
     {role:'system', content:SYSTEM_PROMPT + ' For PDF inputs, supportingText must be a verbatim quote from the source pages, not a paraphrase.'},
@@ -247,4 +262,4 @@ async function analyzePdf(bytes) {
     ]},
   ], config);
 }
-module.exports = { analyze, analyzePdf, resultSchema, llmConfig, isGroq, SYSTEM_PROMPT, sourceExcerpts, resolveEvidence };
+module.exports = { analyze, analyzePdf, requestStructured, resultSchema, llmConfig, isGroq, SYSTEM_PROMPT, sourceExcerpts, resolveEvidence };

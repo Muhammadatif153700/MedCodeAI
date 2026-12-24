@@ -11,7 +11,7 @@ const {
 } = require('@prisma/client');
 
 describe('Prisma Schema Contract Verification (Phase 3 / KAN-10)', () => {
-  test('Exposes all 26 expected ERD model accessors on PrismaClient', () => {
+  test('Exposes all 27 expected ERD model accessors on PrismaClient', () => {
     const client = new PrismaClient();
     const expectedDelegates = [
       'role',
@@ -33,6 +33,7 @@ describe('Prisma Schema Contract Verification (Phase 3 / KAN-10)', () => {
       'payerRule',
       'rateReference',
       'claimEditRule',
+      'validationRun',
       'validationResult',
       'denialRisk',
       'report',
@@ -42,7 +43,7 @@ describe('Prisma Schema Contract Verification (Phase 3 / KAN-10)', () => {
       'chatMessage',
     ];
 
-    expect(expectedDelegates).toHaveLength(26);
+    expect(expectedDelegates).toHaveLength(27);
     for (const delegate of expectedDelegates) {
       expect(client[delegate]).toBeDefined();
       expect(typeof client[delegate].findMany).toBe('function');
@@ -116,5 +117,28 @@ describe('Prisma Schema Contract Verification (Phase 3 / KAN-10)', () => {
     expect(sql).not.toMatch(/\bTRUNCATE\b/i);
     expect(sql).toContain('ADD COLUMN "token_version" INTEGER NOT NULL DEFAULT 0');
     expect(sql).toContain('ALTER COLUMN "user_id" DROP NOT NULL');
+  });
+
+  test('Phase 3 validation freshness migration is additive and preserves legacy rows', () => {
+    const migrationPath = path.resolve(
+      __dirname,
+      '../prisma/migrations/20261223000000_validation_freshness/migration.sql'
+    );
+    const sql = fs.readFileSync(migrationPath, 'utf8');
+
+    expect(sql).not.toMatch(/\bDROP\s+TABLE\b/i);
+    expect(sql).not.toMatch(/\bDROP\s+COLUMN\b/i);
+    expect(sql).not.toMatch(/\bTRUNCATE\b/i);
+    expect(sql).not.toMatch(/\bDELETE\s+FROM\b/i);
+    expect((sql.match(/CREATE TABLE "/g) || [])).toHaveLength(1);
+    expect(sql).toContain('CREATE TABLE "validation_runs"');
+    expect(sql).toContain('ADD COLUMN "run_id" INTEGER');
+    expect(sql).toContain('ADD COLUMN "coding_snapshot_hash" TEXT');
+    expect(sql).toContain('ADD COLUMN "effective_date" DATE');
+    expect(sql).toContain('ADD COLUMN "end_date" DATE');
+    expect(sql).toContain('ADD COLUMN "modifier_code" TEXT');
+    expect(sql).toContain('"validation_runs_encounter_id_fkey"');
+    expect(sql).toContain('"validation_results_run_id_fkey"');
+    expect(sql).toContain('"denial_risks_run_id_fkey"');
   });
 });

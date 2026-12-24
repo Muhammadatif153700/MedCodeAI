@@ -20,6 +20,12 @@ router.use(authenticate, authorize(...ALLOWED_ROLES));
 router.post('/', validate(createEncounterSchema), encounterController.createEncounter);
 router.get('/', validate(listEncountersSchema), encounterController.listEncounters);
 router.get('/:id', validate(encounterIdSchema), encounterController.getEncounter);
+router.patch(
+  '/:id/close',
+  authorize(ROLES.ADMIN, ROLES.BILLING_SPECIALIST),
+  validate(encounterIdSchema),
+  encounterController.closeEncounter
+);
 router.patch('/:id', validate(updateEncounterSchema), encounterController.updateEncounter);
 router.delete('/:id', validate(encounterIdSchema), encounterController.deleteEncounter);
 

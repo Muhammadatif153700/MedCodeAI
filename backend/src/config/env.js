@@ -2,7 +2,7 @@ const path = require('path');
 const { z } = require('zod');
 const dotenv = require('dotenv');
 
-dotenv.config({
+if (process.env.NODE_ENV !== 'test') dotenv.config({
   path: path.resolve(__dirname, '../../.env'),
   quiet: true,
 });
@@ -58,6 +58,12 @@ const envSchema = z
     JWT_AUDIENCE: z.string().trim().min(1).optional().default('medcodeai-client'),
     AUTH_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(900000),
     AUTH_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(20),
+    CHAT_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(1000).default(20),
+    CHAT_LLM_TIMEOUT_MS: z.coerce.number().int().min(500).max(180000).default(30000),
+    CLAIM_WORKER_ENABLED: z.enum(['true', 'false']).default('false').transform(v => v === 'true'),
+    CLAIM_WORKER_INTERVAL_MS: z.coerce.number().int().min(1000).max(86400000).default(60000),
+    CLAIM_WORKER_USER_ID: z.preprocess(v => v === '' ? undefined : v,
+      z.coerce.number().int().positive().max(2147483647).optional()),
     ML_API_URL: z
       .string()
       .optional()
@@ -67,16 +73,24 @@ const envSchema = z
           if (!val) return true;
           try {
             const parsed = new URL(val);
-            return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+            const loopback = ['127.0.0.1', 'localhost', '[::1]'].includes(parsed.hostname);
+            return (parsed.protocol === 'https:' || (parsed.protocol === 'http:' && loopback)) &&
+              !parsed.username && !parsed.password && !parsed.search && !parsed.hash &&
+              ['/', '/predict'].includes(parsed.pathname);
           } catch {
             return false;
           }
         },
-        { message: 'ML_API_URL must be a valid http:// or https:// URL' }
+        { message: 'Use an HTTPS origin or loopback HTTP origin without credentials or query parameters' }
       ),
     ML_API_TIMEOUT_MS: z.coerce.number().int().min(500).max(60000).default(10000),
+    ML_SERVICE_TOKEN: z.union([z.literal(''), z.string().regex(/^[!-~]{32,512}$/)]).default(''),
   })
   .superRefine((data, ctx) => {
+    if (data.ML_SERVICE_TOKEN && data.ML_SERVICE_TOKEN === data.JWT_SECRET) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['ML_SERVICE_TOKEN'],
+        message: 'Use a dedicated inference credential' });
+    }
     if (data.JWT_SECRET && data.JWT_SECRET.length < MIN_JWT_SECRET_LENGTH) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
