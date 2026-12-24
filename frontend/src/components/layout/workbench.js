@@ -11,10 +11,14 @@ function subscribe(callback) {
   return () => media.removeEventListener('change', callback);
 }
 
-export function ContextDrawer({ title, children, defaultOpen = false }) {
+export function ContextDrawer({ title, children, defaultOpen = false, open: controlled, onOpenChange }) {
   const mobile = useSyncExternalStore(subscribe, () => compact().matches, () => true);
-  const [choice, setChoice] = useState(null);
-  const open = choice ?? (!mobile && defaultOpen);
+  const [choice, setLocal] = useState(null);
+  const open = controlled ?? choice ?? (!mobile && defaultOpen);
+  function setChoice(value) {
+    setLocal(value);
+    onOpenChange?.(value);
+  }
   const close = () => setChoice(false);
   const content = <>
     <button type="button" className="icon-button drawer-close" onClick={close} aria-label="Close context"><X size={18}/></button>
