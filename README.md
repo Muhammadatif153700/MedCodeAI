@@ -1,6 +1,10 @@
 # MedCodeAI
 AI-Powered Medical Coding and Claim Validation System
 
+## Frontend
+
+The shared Next.js workspace is in `frontend/`. See the [frontend development guide](docs/frontend-development-guide.md) for local startup, authentication, shared components and module ownership. Use the [API contract](docs/frontend-api-contract.md) when building feature screens.
+
 ## Frontend team quick start
 
 Use **synthetic data only**. Start with the [Windows setup guide](docs/frontend-team-setup.md) and [complete frontend API contract](docs/frontend-api-contract.md). The API exposes 112 operations; Swagger covers a subset. CRUD, auth, dashboard and reference screens run without Python or a Groq key.
