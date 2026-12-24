@@ -4,6 +4,13 @@ import { join } from 'node:path';
 import { Blocks } from 'lucide-react';
 import { routes } from '@/lib/navigation';
 import { Card, EmptyState, StatusBadge } from '@/components/ui/surfaces';
+import { ContextDrawer, PageHeader } from '@/components/layout/workbench';
+
+const panels = {
+  records: 'Payer snapshot', coding: 'Why this code?', review: 'Clinical evidence',
+  validation: 'Validation findings', 'denial-risk': 'Risk guidance', payers: 'Payer rules',
+  reports: 'Report actions',
+};
 
 // Reject unknown slugs before streaming the protected layout.
 export const dynamicParams = false;
@@ -24,11 +31,13 @@ export default async function ModulePlaceholder({ params }) {
   const item = routes.find(route => route.href === `/${module}`);
   if (!item) notFound();
   return <>
-    <div className="page-header"><div><p className="eyebrow">WORKSPACE MODULE</p>
-      <h1>{item.title}</h1><p className="muted">{item.description}</p></div>
-      <StatusBadge tone="warning">In development</StatusBadge>
-    </div>
-    <Card><EmptyState icon={Blocks} title="This module is being built"
+    <PageHeader title={item.title} description={item.description}>
+      <ContextDrawer key={module} title={panels[module] || 'Module details'} defaultOpen={['records','coding','payers','reports'].includes(module)}>
+        <section><h3>{item.title}</h3><p>{item.description}</p></section>
+        <p>{panels[module] || 'Module details'} will be available when this workflow is connected.</p>
+      </ContextDrawer>
+    </PageHeader>
+    <Card><EmptyState icon={Blocks} title="This module is being built" action={<StatusBadge tone="warning">In development</StatusBadge>}
       description={`${item.owner} owns this frontend module. Its business screens are not available in the shared foundation.`} /></Card>
   </>;
 }

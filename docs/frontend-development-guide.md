@@ -2,14 +2,14 @@
 
 This foundation supplies real login and registration, role-aware navigation, client infrastructure and shared UI primitives. Business module links are explicitly marked **In development**. The dashboard is currently a workspace launcher; it shows no invented metrics. See the [112-operation API contract](frontend-api-contract.md) and [backend team setup](frontend-team-setup.md).
 
-Verified UI captures: [desktop sign-in](frontend-screenshots/desktop-sign-in.png), [Reviewer workspace](frontend-screenshots/desktop-workspace.png), [mobile dark theme](frontend-screenshots/mobile-dark-workspace.png).
+See the [clinical teal design system](frontend-design-system.md) for current screenshots, layout examples and shared controls.
 
 ## Start locally on Windows
 
-After the foundation branch is published:
+After the design system merges into `dev`:
 
 ```powershell
-git clone --branch feature/frontend-foundation https://github.com/Muhammadatif153700/MedCodeAI.git
+git clone --branch dev https://github.com/Muhammadatif153700/MedCodeAI.git
 Set-Location MedCodeAI
 .\scripts\setup-backend.ps1
 ```
@@ -65,17 +65,14 @@ Coordinate branch publication before branching:
 
 ```powershell
 git fetch origin
-git switch -c feature/kan-63-ui origin/feature/frontend-foundation
+git switch -c feature/kan-63-ui origin/dev
 ```
 
-Each teammate chooses a unique branch name. While the foundation PR is open, compare dependent work against the foundation branch for review. After merge, update from fetched `origin/dev` on your ticket branch and target `dev` for your module PR. If the foundation was squash-merged, replay only your module commits on a fresh topic branch from `origin/dev`; do not force-push shared branches. Keep backend and shared infrastructure changes in separate commits/PRs.
+Each teammate chooses a unique ticket branch and targets `dev`. If starting before the design system merges, use the published `origin/feature/frontend-design-system` as the temporary base and compare against it. After merge, update from `origin/dev`. For a squash merge, replay only your module commits on a fresh branch from `origin/dev`. Do not force-push shared branches.
 
 ## Design conventions
 
-The visual treatment is temporary pending approved references. Change `src/app/globals.css` first: `--font-body`, `--body-size`, `--title-size`, `--space-sm`, `--space-md`, `--page-padding`, `--control-radius` and `--surface-radius` are shared defaults. Keep feature-specific styling local.
-
-- Clinical navy `#102538`, teal action `#08756d`, ink `#142437` and neutral background `#f4f7fa`. Use semantic CSS variables `--bg`, `--panel`, `--ink`, `--muted`, `--line`, `--accent-bg`, `--accent-ink`, `--danger-ink`, and `--focus`. Theme overrides adjust values automatically.
-- Use system type, one page `h1`, standard controls, visible focus and text alongside status colors. Keep mobile layouts single-column where space is tight. Place large tables in a scroll region rather than forcing page overflow.
+- Use Inter, one `PageHeader`, the shared teal and cream tokens and visible focus. Include text alongside status colors. Keep mobile layouts single-column and use `DataTable` for horizontal table scrolling.
 - Associate errors with fields; distinguish empty, loading, forbidden, pending approval and unavailable AI states. Show missing rates and unavailable predictions explicitly rather than displaying zero. Keep PDF/record controls authenticated. Use confirmation for destructive or claim-submission actions.
 
 ```jsx

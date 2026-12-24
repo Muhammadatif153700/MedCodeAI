@@ -15,10 +15,10 @@ function subscribe(callback) {
 }
 function read() {
   const value = document.documentElement.dataset.theme;
-  return Object.hasOwn(options, value) ? value : 'system';
+  return Object.hasOwn(options, value) ? value : 'light';
 }
 export function ThemeSwitch() {
-  const theme = useSyncExternalStore(subscribe, read, () => 'system');
+  const theme = useSyncExternalStore(subscribe, read, () => 'light');
   const Icon = options[theme];
   return <label className="theme-switch" title="Color theme">
     <Icon size={18} aria-hidden="true" />
