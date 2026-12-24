@@ -1,6 +1,6 @@
-import { WorkspaceHome } from '@/features/workspace/workspace-home';
+import { Dashboard } from '@/features/dashboard/dashboard';
 
 export const metadata = { title: 'Workspace' };
 export default function DashboardPage() {
-  return <WorkspaceHome />;
+  return <Dashboard />;
 }
