@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowRight, ClipboardCheck, FileText, LockKeyhole, ScanLine, ShieldCheck } from 'lucide-react';
+import { ArrowRight, Eye, EyeOff, ShieldCheck, BookOpen } from 'lucide-react';
 import { Brand } from '@/components/layout/brand';
 import { ThemeSwitch } from '@/components/layout/theme-switch';
 import { Button, Input } from '@/components/ui/controls';
@@ -11,28 +11,22 @@ import { ErrorState } from '@/components/ui/surfaces';
 import { useAuth } from '@/context/auth-context';
 import { register } from '@/services/auth';
 
-const workflow = [
-  { icon: FileText, title: 'Clinical records', body: 'Attach documentation to an encounter.' },
-  { icon: ScanLine, title: 'Coding review', body: 'Review suggestions against source evidence.' },
-  { icon: ClipboardCheck, title: 'Claim validation', body: 'Check rules and resolve findings before billing.' },
-];
-
 function WorkflowPanel() {
   return <aside className="auth-panel" aria-label="About MedCodeAI">
-    <Brand />
+    <Brand caption="" />
+    <svg aria-hidden="true" className="contours" viewBox="0 0 800 1024" preserveAspectRatio="none">
+      {[0,370].map(y => <g key={y} transform={`translate(0 ${y})`}>
+        <path d="M-20 150 C180 135 260 280 510 178 S810 245 880 140"/>
+        <path d="M-20 305 C220 325 245 175 490 265 S735 310 850 264"/>
+      </g>)}
+      <path d="M138 388h30m-15-15v30m316 505h30m-15-15v30"/>
+      <circle cx="650" cy="355" r="26"/><circle cx="650" cy="355" r="12"/>
+    </svg>
     <div className="auth-panel-content">
-      <p className="eyebrow"><span /> MEDICAL CODING WORKSPACE</p>
-      <h2>From clinical notes<br />to reviewed claims.</h2>
-      <p className="auth-intro">One workspace for documentation, evidence-based coding and billing review.</p>
-      <ol className="workflow-list">
-        {workflow.map(({ icon: Icon, title, body }, index) => <li key={title}>
-          <span className="workflow-icon"><Icon size={19} aria-hidden="true" /></span>
-          <div><strong>{title}</strong><p>{body}</p></div>
-          <small>0{index + 1}</small>
-        </li>)}
-      </ol>
+      <h2>Validate coding before<br /> the claim goes out.</h2>
+      <p>AI-assisted coding and pre-claim verification for clinical coding teams, billing specialists and reviewers.</p>
     </div>
-    <div className="auth-panel-footer"><ShieldCheck size={17} aria-hidden="true" /> Synthetic data only <span>MEDCODEAI</span></div>
+    <div className="auth-panel-footer"><ShieldCheck size={16} /> Synthetic data only <BookOpen size={16} /> ICD-10, CPT &amp; HCPCS</div>
   </aside>;
 }
 
@@ -76,10 +70,8 @@ export function AuthScreen({ mode }) {
   return <main className="auth-layout">
     <WorkflowPanel />
     <div className="auth-side">
-      <div className="auth-toolbar"><div className="mobile-brand"><Brand /></div><ThemeSwitch /></div>
+      <div className="auth-toolbar"><div className="mobile-brand"><Brand caption="" /></div><ThemeSwitch /></div>
       <div className="auth-form-area">
-        <span className="icon-tile auth-tile">{state.approvedRequest ? <ShieldCheck size={23} aria-hidden="true" /> : <LockKeyhole size={23} aria-hidden="true" />}</span>
-        <p className="eyebrow">STAFF ACCESS</p>
         {user ? <>
           <h1>You’re signed in</h1><p className="muted">Continue to your MedCodeAI workspace.</p>
           <Link href="/dashboard" className="button button-primary">Open workspace <ArrowRight size={17} /></Link>
@@ -88,27 +80,29 @@ export function AuthScreen({ mode }) {
           <p role="status" className="muted">Your account request was received. An administrator must approve it and assign your role before you can sign in.</p>
           <Link href="/login" className="button button-primary">Back to sign in <ArrowRight size={17} /></Link>
         </> : <>
-          <h1>{signup ? 'Request an account' : 'Welcome back'}</h1>
-          <p className="muted">{signup ? 'Request staff access to the MedCodeAI workspace.' : 'Sign in to your MedCodeAI workspace.'}</p>
+          <h1>{signup ? 'Create an account' : 'Sign in to MedCodeAI'}</h1>
+          <p className="muted">{signup ? 'An administrator will review your request and assign your role.' : 'Enter your clinical workspace credentials to continue.'}</p>
           {!signup && notice && !state.error && <p role="status" className="inline-notice">{notice}</p>}
           {state.error && <ErrorState title={stateTitles[state.error.code] || (signup ? 'Registration failed' : 'Sign-in failed')}
             message={state.error.message} />}
           <form onSubmit={submit} className="auth-form">
             {signup && <Input label="Full name" name="name" autoComplete="name" required minLength={2} maxLength={100} error={state.fields?.name} />}
-            <Input label="Email address" name="email" type="email" autoComplete={signup ? 'email' : 'username'} required maxLength={255} error={state.fields?.email} placeholder="name@example.com" />
+            <Input label="Email" name="email" type="email" autoComplete={signup ? 'email' : 'username'} required maxLength={255} error={state.fields?.email} placeholder="name@example.com" />
             <div className="password-group">
               <Input label="Password" name="password" type={showPassword ? 'text' : 'password'} required
                 autoComplete={signup ? 'new-password' : 'current-password'} minLength={signup ? 8 : undefined} maxLength={72}
-                hint={signup ? 'At least 8 characters.' : undefined} error={state.fields?.password} />
-              <button type="button" onClick={() => setShowPassword(!showPassword)}>{showPassword ? 'Hide' : 'Show'}<span className="sr-only"> password</span></button>
+                placeholder="Enter your password" hint={signup ? 'At least 8 characters.' : undefined} error={state.fields?.password} />
+              <button className="icon-button" type="button" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword(!showPassword)}>{showPassword ? <EyeOff size={18}/> : <Eye size={18}/>}</button>
             </div>
-            <Button type="submit" busy={state.busy} className="auth-submit">{signup ? 'Request access' : 'Sign in'} <ArrowRight size={17} aria-hidden="true" /></Button>
+            <Button type="submit" busy={state.busy}>{signup ? 'Request access' : 'Login'}</Button>
           </form>
-          <p className="auth-switch">{signup ? 'Already approved?' : 'New to MedCodeAI?'}{' '}
-            <Link href={signup ? '/login' : '/register'}>{signup ? 'Sign in' : 'Request an account'}</Link></p>
+          <p className="separator">or</p>
+          <Link className="button button-secondary" href={signup ? '/login' : '/register'}>{signup ? 'Back to sign in' : 'Create an account'}</Link>
+          <div className="roles"><strong>Supported Workspace Roles</strong>
+            <div>{['Administrator','Billing Specialist','Coder','Reviewer'].map(label => <span key={label}>{label}</span>)}</div>
+          </div>
         </>}
       </div>
-      <footer className="auth-footer"><ShieldCheck size={16} aria-hidden="true" /> Staff access · Synthetic development only</footer>
     </div>
   </main>;
 }

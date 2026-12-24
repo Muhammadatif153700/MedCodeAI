@@ -1,3 +1,4 @@
+import '@fontsource-variable/inter/index.css';
 import './globals.css';
 import { AuthProvider } from '@/context/auth-context';
 import { ToastProvider } from '@/context/toast-context';

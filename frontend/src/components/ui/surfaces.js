@@ -1,4 +1,4 @@
-import { AlertCircle, ChevronLeft, ChevronRight, Inbox } from 'lucide-react';
+import { AlertCircle, ChevronLeft, ChevronRight, Inbox, CircleCheck, TriangleAlert, Info } from 'lucide-react';
 import { Button } from './controls';
 
 export function Card({ children, className = '', ...props }) {
@@ -14,7 +14,30 @@ export function StatCard({ label, value, description, icon: Icon }) {
 }
 
 export function StatusBadge({ children, tone = 'neutral' }) {
-  return <span className={`badge badge-${tone}`}><span aria-hidden="true" />{children}</span>;
+  const Icon = { success: CircleCheck, warning: TriangleAlert, danger: AlertCircle }[tone] || Info;
+  return <span className={`badge badge-${tone}`}><Icon size={14} aria-hidden="true"/>{children}</span>;
+}
+
+export function BentoGrid({ children, className = '' }) {
+  return <div className={`bento ${className}`}>{children}</div>;
+}
+
+export function EvidencePanel({ title, source, children }) {
+  return <section className="evidence"><h3>{title}</h3>{source && <small>{source}</small>}{children}</section>;
+}
+
+export function RiskIndicator({ level, probability }) {
+  const tone = { LOW: 'success', MEDIUM: 'warning', HIGH: 'danger' }[level];
+  return <div className="risk">
+    <StatusBadge tone={tone}>{level || 'Risk unavailable'}</StatusBadge>
+    {Number.isFinite(probability) && probability >= 0 && probability <= 1 &&
+      <><meter min={0} max={1} value={probability} aria-label="Denial probability"/>
+        <code>{(probability * 100).toFixed(1)}%</code></>}
+  </div>;
+}
+
+export function ReportPreview({ title, children, actions }) {
+  return <article className="surface report"><h2>{title}</h2>{children}{actions && <footer>{actions}</footer>}</article>;
 }
 
 export function DataTable({ caption, columns, rows, rowKey = row => row.id }) {
