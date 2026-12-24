@@ -58,7 +58,7 @@ async function main() {
   for (const row of test.slice(start)) {
     if (evaluated && delay) await new Promise(resolve => setTimeout(resolve, delay));
     try {
-      const {output}=await analyze(row.note, { allowFallback: false });
+      const {output}=await analyze(row.note, { allowFallback: false, retry: false });
       const match=score(row.expected,output,row.note);
       if (match) correct++;
       if (JSON.stringify(keys(row.expected)) === JSON.stringify(keys(output))) codesCorrect++;
@@ -69,7 +69,7 @@ async function main() {
       console.log(JSON.stringify({id:row.id,match,...details}));
       evaluated++;
     } catch (error) {
-      console.log(JSON.stringify({id:row.id,match:false,error:error.code || 'REQUEST_FAILED',upstreamStatus:error.upstreamStatus}));
+      console.log(JSON.stringify({id:row.id,match:false,error:error.code || 'REQUEST_FAILED',upstreamStatus:error.upstreamStatus,transport:error.transport}));
       const reason = stopReason(error);
       if (reason) {
         console.log(JSON.stringify({model, status:'incomplete', reason, correct, codesCorrect, total:test.length, evaluated, errors, blockedCase:row.id}));

@@ -1,23 +1,13 @@
 const assert = require('node:assert/strict');
 const { PrismaClient } = require('@prisma/client');
-const { readTestEnv, assertIsolatedTestDatabase } = require('../src/config/testDbGuard');
+const { readTestEnv } = require('../src/config/testDbGuard');
 const { assess, assertCompatible, readCatalog } = require('./database-contract');
 
 // Additional restriction for the approved demonstration, on top of testDbGuard.
 function target({ coldStart = false } = {}) {
-  const { env, guard } = readTestEnv();
+  const { env, guard } = readTestEnv({ coldStart });
   if (!guard.verified || guard.endpointId !== 'ep-withered-rain-bi13x7sf' ||
       guard.databaseName !== 'medcodeai_test') throw Error('Unexpected demonstration target');
-  if (coldStart) {
-    // Only the live CLI opts in. Allow a paused Neon compute to wake up.
-    for (const key of ['DATABASE_URL', 'DIRECT_URL']) {
-      const url = new URL(env[key]);
-      if (!url.searchParams.has('connect_timeout')) url.searchParams.set('connect_timeout', '55');
-      if (!url.searchParams.has('pool_timeout')) url.searchParams.set('pool_timeout', '65');
-      env[key] = url.href;
-    }
-    assert.deepEqual(assertIsolatedTestDatabase(env), guard);
-  }
   return env;
 }
 

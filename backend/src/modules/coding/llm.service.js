@@ -152,19 +152,45 @@ function createRequest(config, messages, structured) {
   return { headers, body: { model: config.model, temperature: 0, response_format, messages: guidedMessages }, excerpts };
 }
 
-async function callProvider(messages, config, structured) {
+// One retry within the original deadline. Never replay a prediction, an
+// ambiguous socket failure, a quota response, or a server-specified wait.
+async function transport(config, request, retry) {
+  const canRetry = retry && isGroq(config);
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const response = await fetch(config.endpoint, request);
+      if (!canRetry || attempt || ![502, 503, 504].includes(response.status) ||
+          response.headers?.get('retry-after') != null) return response;
+      await response.body?.cancel();
+    } catch (error) {
+      const cause = error.cause?.code;
+      const transient = ['EAI_AGAIN', 'UND_ERR_CONNECT_TIMEOUT', 'ECONNREFUSED'].includes(cause);
+      if (!canRetry || attempt || !transient || request.signal.aborted) {
+        const failure = new ApiError(503, request.signal.aborted || error.name === 'AbortError'
+          ? 'LLM_TIMEOUT' : 'LLM_UNAVAILABLE', 'AI coding service did not respond');
+        failure.transport = transient ? cause : 'FETCH_FAILED';
+        throw failure;
+      }
+    }
+    await new Promise(resolve => setTimeout(resolve, 1000));
+    if (request.signal.aborted) throw new ApiError(503, 'LLM_TIMEOUT', 'AI coding service did not respond');
+  }
+}
+
+async function callProvider(messages, config, structured, retry = true) {
   const { headers, body, excerpts } = createRequest(config, messages, structured);
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), structured?.timeoutMs ?? (config.provider === 'ollama' ? 180000 : 60000));
   try {
-    let response;
-    try {
-      response = await fetch(config.endpoint, { method: 'POST', headers, body: JSON.stringify(body), signal: controller.signal, redirect: 'error' });
-    } catch (error) {
-      throw new ApiError(503, error.name === 'AbortError' ? 'LLM_TIMEOUT' : 'LLM_UNAVAILABLE', 'AI coding service did not respond');
-    }
+    const response = await transport(config, {
+      method: 'POST', headers, body: JSON.stringify(body), signal: controller.signal, redirect: 'error',
+    }, retry);
     if (response.status === 429) throw new ApiError(429, 'LLM_RATE_LIMITED', 'Provider quota reached; wait before retrying');
-    if (response.status === 503) throw new ApiError(503, 'LLM_UNAVAILABLE', 'AI coding service is temporarily unavailable');
+    if (response.status === 503) {
+      const error = new ApiError(503, 'LLM_UNAVAILABLE', 'AI coding service is temporarily unavailable');
+      error.upstreamStatus = 503;
+      throw error;
+    }
     if (!response.ok) {
       const error = new ApiError(502, 'LLM_UPSTREAM_ERROR', 'AI coding provider returned an error');
       error.upstreamStatus = response.status;
@@ -201,13 +227,13 @@ async function requestStructured(messages, options) {
   return (await call(messages, config, options)).output;
 }
 
-async function analyze(text, { allowFallback = true } = {}) {
+async function analyze(text, { allowFallback = true, retry = true } = {}) {
   if (typeof text !== 'string' || !text.trim() || text.length > 40000)
     throw new ApiError(400, 'INVALID_CLINICAL_TEXT', 'Clinical text must contain 1 to 40000 characters');
   const messages = [{role:'system', content:SYSTEM_PROMPT}, {role:'user', content:text}];
   const config = llmConfig();
   if (config.provider === 'ollama') return callLocal(messages, config);
-  try { return await callProvider(messages, config); }
+  try { return await callProvider(messages, config, undefined, retry); }
   catch (error) {
     const fallback = localFallback();
     if (!allowFallback || config.provider !== 'gemini' || !fallback ||

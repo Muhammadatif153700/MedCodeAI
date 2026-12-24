@@ -51,12 +51,41 @@ describe('Isolated Test Database Guard (testDbGuard)', () => {
     const fs = require('fs');
     const original = process.env;
     process.env = { ...original, ...buildValidTestEnv() };
+    const exists = jest.spyOn(fs, 'existsSync').mockReturnValueOnce(true);
     const read = jest.spyOn(fs, 'readFileSync').mockReturnValueOnce('NODE_ENV=test');
     try {
       expect(() => require('../src/config/testDbGuard').readTestEnv()).toThrow(/TEST_APPROVED_ENDPOINTS/);
     } finally {
       read.mockRestore();
+      exists.mockRestore();
       process.env = original;
+    }
+  });
+
+  test('a missing private file fails before reading any settings', () => {
+    const fs = require('fs');
+    const exists = jest.spyOn(fs, 'existsSync').mockReturnValueOnce(false);
+    try {
+      expect(() => require('../src/config/testDbGuard').readTestEnv()).toThrow('backend/.env.test required');
+    } finally { exists.mockRestore(); }
+  });
+
+  test('cold-start defaults preserve the approved target and explicit settings', () => {
+    const fs = require('fs');
+    const input = buildValidTestEnv();
+    input.DIRECT_URL += '&connect_timeout=22';
+    const exists = jest.spyOn(fs, 'existsSync').mockReturnValueOnce(true);
+    const read = jest.spyOn(fs, 'readFileSync').mockReturnValueOnce(
+      Object.entries(input).map(([key, value]) => `${key}=${value}`).join('\n'));
+    try {
+      const { env, guard } = require('../src/config/testDbGuard').readTestEnv({ coldStart: true });
+      expect(assertIsolatedTestDatabase(env)).toEqual(guard);
+      expect(new URL(env.DIRECT_URL).searchParams.get('connect_timeout')).toBe('22');
+      expect(new URL(env.DATABASE_URL).searchParams.get('connect_timeout')).toBe('55');
+      expect(new URL(env.DATABASE_URL).searchParams.get('pool_timeout')).toBe('65');
+    } finally {
+      read.mockRestore();
+      exists.mockRestore();
     }
   });
 

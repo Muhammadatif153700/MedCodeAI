@@ -26,7 +26,7 @@ async function main(command) {
   if (!['verify', 'integrity'].includes(command) && !Object.hasOwn(commands, command)) {
     throw new Error('Unknown test command');
   }
-  const { env, guard } = readTestEnv();
+  const { env, guard } = readTestEnv({ coldStart: ['verify', 'integrity', 'integration'].includes(command) });
   console.log('[test-db-guard]', JSON.stringify(guard));
   // Check both targets before allowing any migration, seed or fixture writes.
   const [pooled, direct] = await Promise.all([env.DATABASE_URL, env.DIRECT_URL].map(

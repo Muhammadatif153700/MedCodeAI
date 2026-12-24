@@ -30,7 +30,7 @@ Test-Path ml-service/artifacts/compatibility.json
 Test-Path ml-service/artifacts/denial_risk.json
 ```
 
-The `integrity` command performs read-only catalog checks without loading Groq. The live commands allow up to 55 seconds for connection establishment and 65 seconds to acquire a pooled connection when those options are unset. They revalidate the resulting URLs against the original test guard. These settings are process-local. The standard `npm.cmd --prefix backend run test:db:integrity` uses the original connection timeouts and can fail on a slow connection.
+The `integrity` command performs read-only catalog checks without loading Groq. The live commands allow up to 55 seconds for connection establishment and 65 seconds to acquire a pooled connection when those options are unset. They revalidate the resulting URLs against the original test guard. These settings are process-local. Phase 7A applies the same defaults to guarded integrity, verification and integration runs.
 
 ## Automatic demonstration
 
@@ -105,6 +105,8 @@ The dataset verified as 24 training and 20 held-out cases. The runner stopped af
 | test-20 | Valid provider response | `LLM_UNAVAILABLE` |
 
 Farhan's reported historical Groq score was 17/20. His reported Qwen2.5-3B QLoRA score was 5%. These are separate handover results. No model training or benchmark-label changes were made.
+
+**Phase 7A error review:** the two logs contain only `LLM_UNAVAILABLE`. The adapter assigned that code both to HTTP 503 and to fetch exceptions other than `AbortError`. It mapped explicit aborts to `LLM_TIMEOUT`, HTTP 429 to `LLM_RATE_LIMITED` and malformed predictions to `LLM_INVALID_RESPONSE`. The logs cannot distinguish a provider outage from a connection failure (including a transport timeout); there is no recorded quota rejection or confirmed application defect. Future evaluations log the numeric upstream status or a restricted transport category. Evaluation still uses one attempt per case. No live benchmark was repeated. Interactive Groq calls allow one extra attempt after one second within the original deadline for temporary DNS failure, refused connection, connect timeout or HTTP 502/503/504 without Retry-After. No automatic retry on a prediction, malformed response, quota response, explicit deadline or ambiguous socket failure.
 
 The final mocked backend run passed 356/356 tests across 35 suites. The full PostgreSQL runner was interrupted during the encounter suite after the two affected suites passed (6 tests, including precision and acknowledgment). The previous Part 5 run passed all 28. Python was unchanged; its prior 78 passes were not rerun.
 

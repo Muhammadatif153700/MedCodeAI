@@ -186,4 +186,4 @@ test('review, failed validation, revalidation, stale evidence, submission and sc
   const summary = (await billing('get', dashboard).expect(200)).body.data;
   expect(summary.claimsRequiringFollowUp).toBe(baseline.claimsRequiringFollowUp + 1);
   expect((await api('CODER', 'get', dashboard).expect(200)).body.data).not.toHaveProperty('claimsRequiringFollowUp');
-}, 180000);
+});

@@ -1,7 +1,22 @@
 # MedCodeAI
 AI-Powered Medical Coding and Claim Validation System
 
-## Backend Setup (Phase 1)
+## Frontend team quick start
+
+Use **synthetic data only**. Start with the [Windows setup guide](docs/frontend-team-setup.md) and [complete frontend API contract](docs/frontend-api-contract.md). The API exposes 112 operations; Swagger covers a subset. CRUD, auth, dashboard and reference screens run without Python or a Groq key.
+
+```powershell
+git clone --branch feature/final-backend-integration https://github.com/Muhammadatif153700/MedCodeAI.git
+Set-Location MedCodeAI
+.\scripts\setup-backend.ps1
+# Configure backend/.env and provision your personal Neon branch per the guide.
+.\scripts\setup-backend.ps1 -CheckOnly
+node backend/scripts/start-dev.js
+```
+
+Use `dev` as the clone branch once the integration PR has merged. The setup script never migrates or seeds. The server checks `http://127.0.0.1:5000/api/v1/health` and `/api/v1/health/db`. Press Enter to stop. See the guide for opt-in `--ml` and `--groq` flags, model approval and synthetic fixtures.
+
+## Backend command reference
 
 1. Navigate to the backend directory:
    ```bash
@@ -9,25 +24,25 @@ AI-Powered Medical Coding and Claim Validation System
    ```
 2. Install dependencies:
    ```bash
-   npm install
+    npm ci
    ```
 3. Create a local environment file from the template:
    ```bash
-   copy .env.example .env
+    if (!(Test-Path .env)) { Copy-Item .env.example .env }
    ```
-   *(On macOS/Linux: `cp .env.example .env`)*
-4. Start the development server:
+    *(On macOS/Linux: `cp -n .env.example .env`.)* Complete the personal database and JWT settings first.
+4. Start the development server from `backend`:
    ```bash
-   npm run dev
+    node scripts/start-dev.js
    ```
-   Or start in standard mode:
+   Standard mode uses the general environment directly. It omits the personal target preflight:
    ```bash
    npm start
    ```
 5. Verify endpoints:
    - Application liveness: `GET http://localhost:5000/api/v1/health`
    - Database readiness: `GET http://localhost:5000/api/v1/health/db`
-6. Prisma & Neon PostgreSQL commands:
+6. Prisma & Neon PostgreSQL commands (individual reference only; review the personal branch and pending migrations before any write):
    ```bash
    npm run prisma:validate       # Validate prisma/schema.prisma
    npm run prisma:generate       # Generate Prisma Client
@@ -36,13 +51,13 @@ AI-Powered Medical Coding and Claim Validation System
    npm run db:seed               # Run idempotent synthetic development seed
    npm run db:verify             # Run read-only SELECT 1 check on pooled & direct URLs
    ```
-7. Guarded isolated test database commands (`backend/.env.test`, see [docs/integration-testing-guide.md](./docs/integration-testing-guide.md)):
+7. Guarded isolated test database commands for authorized maintainers only. Skip these during team setup (`backend/.env.test`, see [docs/integration-testing-guide.md](./docs/integration-testing-guide.md)):
    ```bash
    npm run test:db:verify         # Read-only pooled/direct catalog comparison; report pending migrations
    npm run test:db:migrate:deploy # Deploy migrations to isolated test DB
    npm run test:db:migrate:status # Check migration status on isolated test DB
    npm run test:db:seed           # Run idempotent seed on isolated test DB
-   npm run test:db:integrity      # Require 27 app tables, 3 migrations, 5 custom constraints and validation-run schema
+   npm run test:db:integrity      # Require 27 app tables, 4 migrations, 5 custom constraints and validation-run schema
    npm run test:db:upgrade        # Verify existing-data upgrade on medcodeai_upgrade_test (.env.upgrade.test)
    ```
 8. API Documentation & Postman (`Phase 9E`):
@@ -54,9 +69,9 @@ AI-Powered Medical Coding and Claim Validation System
    - Demonstration, CI & Teammate Guides: [docs/kan4-demonstration-guide.md](./docs/kan4-demonstration-guide.md), [docs/kan4-api-quick-reference.md](./docs/kan4-api-quick-reference.md), [docs/kan6-api-contract.md](./docs/kan6-api-contract.md), [docs/kan7-handover.md](./docs/kan7-handover.md), [docs/ci-cd-guide.md](./docs/ci-cd-guide.md), [docs/team-integration-checklist.md](./docs/team-integration-checklist.md), [docs/kan4-final-verification-report.md](./docs/kan4-final-verification-report.md), [docs/kan4-final-handover.md](./docs/kan4-final-handover.md), [docs/kan6-compatibility-repair.md](./docs/kan6-compatibility-repair.md), [docs/dependency-security-remediation.md](./docs/dependency-security-remediation.md), [docs/validation-freshness-review.md](./docs/validation-freshness-review.md)
 9. Run automated tests:
    ```bash
-   npm test                 # Run mocked unit test suites (32 suites)
+   npm test                 # Run mocked unit test suites
    npm run test:coverage    # Run mocked unit tests with coverage
-   npm run test:integration # Run 12 guarded PostgreSQL suites against .env.test (writes synthetic fixtures)
+   npm run test:integration # Run 13 guarded PostgreSQL suites against .env.test (writes synthetic fixtures)
    npm run test:newman      # Run Newman Postman collection against isolated .env.test server
    ```
 

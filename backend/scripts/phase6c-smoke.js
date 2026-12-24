@@ -35,7 +35,10 @@ async function mockProvider(url, request) {
   return { status: 200, ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify(output) } }] }) };
 }
 
-async function withModels(env, token, work) {
+async function withModels(env, token, work, pins = {
+  compatibility: 'd089923d7437d388a62992d66c5f02439ac155a9782e49d48297d6d2c403196f',
+  denial_risk: '8f95883b0707ad2a48d9c3195f03aafe252d547834894bd9e113186831280dfc',
+}) {
   // Use the existing Uvicorn context manager. Closing stdin requests graceful shutdown.
   const launcher = `
 import asyncio, sys
@@ -53,8 +56,8 @@ asyncio.run(main())
   const child = spawn(python, ['-I', '-c', `import sys;sys.path.insert(0,${JSON.stringify(modelDir)})\n${launcher}`], {
     cwd: modelDir, stdio: ['pipe', 'pipe', 'inherit'], env: {
       ...runtime, ML_SERVICE_TOKEN: token, ML_SERVICE_HOST: '127.0.0.1', ML_SERVICE_PORT: '8000',
-      ML_COMPATIBILITY_MANIFEST_SHA256: 'd089923d7437d388a62992d66c5f02439ac155a9782e49d48297d6d2c403196f',
-      ML_DENIAL_RISK_MANIFEST_SHA256: '8f95883b0707ad2a48d9c3195f03aafe252d547834894bd9e113186831280dfc',
+      ML_COMPATIBILITY_MANIFEST_SHA256: pins.compatibility,
+      ML_DENIAL_RISK_MANIFEST_SHA256: pins.denial_risk,
     },
   });
   const closed = once(child, 'close');

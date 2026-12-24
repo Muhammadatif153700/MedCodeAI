@@ -113,7 +113,7 @@ function assertIsolatedTestDatabase(envObj = process.env, { upgrade = false } = 
   });
 }
 
-function readTestEnv({ upgrade = false } = {}) {
+function readTestEnv({ upgrade = false, coldStart = false } = {}) {
   const file = upgrade ? '.env.upgrade.test' : '.env.test';
   const location = path.resolve(__dirname, '../..', file);
   if (!fs.existsSync(location)) throw new Error(`backend/${file} required`);
@@ -125,16 +125,31 @@ function readTestEnv({ upgrade = false } = {}) {
   const settings = Object.fromEntries(Object.entries(parsed).filter(([key]) =>
     /^(NODE_ENV|PORT|CORS_ORIGINS|DATABASE_URL|DIRECT_URL|TEST_APPROVED_ENDPOINTS|TEST_EXPECTED_DB_NAME|JWT_\w+|AUTH_RATE_LIMIT_\w+|CONFIRM_DEV_SEED|SEED_\w+|CHAT_\w+|ML_API_TIMEOUT_MS)$/.test(key)));
   const env = { ...runtime, ...settings, CLAIM_WORKER_ENABLED: 'false' };
+  // Allow a suspended Neon compute to start. Validate the file before adding
+  // timing defaults, then check the resulting pair against the same guard.
+  if (coldStart) {
+    for (const key of ['DATABASE_URL', 'DIRECT_URL']) {
+      const url = new URL(env[key]);
+      if (!url.searchParams.has('connect_timeout')) url.searchParams.set('connect_timeout', '55');
+      if (!url.searchParams.has('pool_timeout')) url.searchParams.set('pool_timeout', '65');
+      env[key] = url.href;
+    }
+    const checked = assertIsolatedTestDatabase(env, { upgrade });
+    if (checked.endpointId !== guard.endpointId || checked.databaseName !== guard.databaseName) {
+      throw Error('Test target changed');
+    }
+  }
   return { env, guard };
 }
 
 function loadAndVerifyTestEnv() {
-  const { env, guard } = readTestEnv();
+  const { env, guard } = readTestEnv({ coldStart: true });
   Object.assign(process.env, env);
   return guard;
 }
 
 module.exports = {
+  parseEndpointAndDb,
   BLOCKED_DEV_ENDPOINTS,
   assertIsolatedTestDatabase,
   readTestEnv,
