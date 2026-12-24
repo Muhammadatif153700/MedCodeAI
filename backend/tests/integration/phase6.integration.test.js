@@ -136,6 +136,10 @@ test('review, failed validation, revalidation, stale evidence, submission and sc
   const failed = await validate();
   expect(failed.validation.overallStatus).toBe('FAILED');
   expect(failed.encounterStatus).toBe('CODING_IN_PROGRESS');
+  expect(failed.denialRisks.some(r => r.riskLevel === 'HIGH')).toBe(true);
+  await billing('post', '/validation/process-encounter', {
+    encounterId, reviewRunId: failed.validation.runId,
+  }).expect(409);
   const procedure = analysis.codingSuggestions.find(item => item.codeType === 'CPT');
   await api('REVIEWER', 'patch', `/coding/suggestions/${procedure.id}/modifiers/SM1/review`, { status: 'ACCEPTED' }).expect(200);
   const passed = await validate();

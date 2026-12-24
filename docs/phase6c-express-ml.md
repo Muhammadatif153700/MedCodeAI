@@ -1,5 +1,7 @@
 # Phase 6C Part 4 — Express and FastAPI
 
+**Update:** [Part 5](phase6c-postgresql-ml.md) records the approved migration and 36-identifier catalog import on `medcodeai_test`. The pre-migration instructions and missing-code comparison below describe the Part 4 baseline.
+
 Use synthetic encounters only. See the [public workflow and internal contract](ml-service-contract.md) and [model limitations](../ml-service/MODEL_CARD.md). The live HTTP check uses the actual local predictors and an in-memory Prisma substitute. It needs neither a running database nor a migration.
 
 ## Windows PowerShell: start FastAPI and share a temporary credential
