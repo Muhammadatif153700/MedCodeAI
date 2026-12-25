@@ -11,10 +11,10 @@ import { Card, DataTable, EmptyState, ErrorState, Pagination, Skeleton, StatusBa
 const rows = data => Array.isArray(data) ? data : data?.items || [];
 const tone = status => ['ACCEPTED', 'PAID', 'CLOSED'].includes(status) ? 'success' : ['REJECTED', 'DENIED'].includes(status) ? 'danger' : 'warning';
 
-export function Claims({ followUp = false }) {
+export function Claims({ followUp = false, initialEncounterId = '' }) {
   const { api } = useAuth();
   const [page, setPage] = useState(1);
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(initialEncounterId);
   const [selected, setSelected] = useState(null);
   const [message, setMessage] = useState('');
   const [saving, setSaving] = useState('');

@@ -35,9 +35,15 @@ export function AuthProvider({ children }) {
       ? AbortSignal.any([options.signal, session.controller.signal])
       : session.controller.signal;
     try {
-      return await request(path, { ...options, signal, token: session.token });
+      const result = await request(path, { ...options, signal, token: session.token });
+      if (active.current === session && path === '/profile' && options.method === 'PATCH') {
+        const { name, email } = result.data.user;
+        setState(previous => ({ ...previous, user: { ...previous.user, name, email } }));
+      }
+      return result;
     } catch (error) {
-      if (active.current === session && (error.status === 401 || accountBlocked.has(error.code))) {
+      const badPassword = path === '/profile/password' && error.code === 'INVALID_CURRENT_PASSWORD';
+      if (active.current === session && ((error.status === 401 && !badPassword) || accountBlocked.has(error.code))) {
         logout(error.status === 401 ? 'Your session has ended. Sign in again to continue.' : error.message);
       }
       throw error;
