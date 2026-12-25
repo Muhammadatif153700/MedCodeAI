@@ -1,6 +1,7 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
+import { FetchState } from '@/features/records/shared';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
@@ -37,12 +38,9 @@ import {
   CHECK_STATUS_TONES,
   describeMlUnavailable,
   errorSummary,
-  getValidationOutcome,
   isClaimEligible,
-  markValidationStale,
   parsePositiveInt,
   RISK_LEVEL_TONES,
-  saveValidationOutcome,
 } from '@/features/payers/helpers';
 import styles from '@/features/payers/shared.module.css';
 
@@ -57,7 +55,7 @@ export function DenialRiskWorkbench() {
   const [runError, setRunError] = useState('');
   const [ackOpen, setAckOpen] = useState(false);
   const [acknowledging, setAcknowledging] = useState(false);
-  const [recordVersion, setRecordVersion] = useState(0);
+  const evidence = useApiQuery(selectedId ? `/validation/encounters/${selectedId}/latest` : null);
 
   const canAcknowledge = ['ADMIN', 'BILLING_SPECIALIST'].includes(user?.role);
   const isBilling = user?.role === 'BILLING_SPECIALIST';
@@ -70,13 +68,7 @@ export function DenialRiskWorkbench() {
   } = useApiQuery(selectedId ? `/encounters/${selectedId}` : null);
   const encounter = encounterPayload?.encounter || null;
 
-  const cachedRecord = useMemo(
-    () => {
-      void recordVersion;
-      return selectedId ? getValidationOutcome(user?.id, selectedId) : null;
-    },
-    [user?.id, selectedId, recordVersion],
-  );
+  const cachedRecord = evidence.data;
   const outcome = cachedRecord?.outcome || null;
   const validation = outcome?.validation || null;
   const denialRisks = outcome?.denialRisks || [];
@@ -119,15 +111,11 @@ export function DenialRiskWorkbench() {
           : {}),
       };
       const { data } = await api('/validation/process-encounter', { method: 'POST', body });
-      saveValidationOutcome(user?.id, selectedId, data);
-      setRecordVersion(v => v + 1);
+      evidence.reload();
       reloadEncounter();
       notify(`Denial risk evidence updated from validation run #${data.validation?.runId}.`, 'success');
     } catch (err) {
-      if (err.status === 409) {
-        markValidationStale(user?.id, selectedId, err.message);
-        setRecordVersion(v => v + 1);
-      }
+      evidence.reload();
       setRunError(errorSummary(err, 'Could not run denial risk analysis.'));
       notify(errorSummary(err, 'Could not run denial risk analysis.'), 'danger');
     } finally {
@@ -140,20 +128,16 @@ export function DenialRiskWorkbench() {
     setAcknowledging(true);
     setRunError('');
     try {
-      const { data } = await api('/validation/process-encounter', {
+      await api('/validation/process-encounter', {
         method: 'POST',
         body: { encounterId: selectedId, reviewRunId: validation.runId },
       });
-      saveValidationOutcome(user?.id, selectedId, data);
-      setRecordVersion(v => v + 1);
+      evidence.reload();
       setAckOpen(false);
       reloadEncounter();
       notify(`Acknowledged denial risk evidence for run #${validation.runId}.`, 'success');
     } catch (err) {
-      if (err.status === 409) {
-        markValidationStale(user?.id, selectedId, err.message);
-        setRecordVersion(v => v + 1);
-      }
+      evidence.reload();
       setAckOpen(false);
       setRunError(errorSummary(err, 'Could not acknowledge denial risk evidence.'));
       notify(errorSummary(err, 'Could not acknowledge denial risk evidence.'), 'danger');
@@ -202,12 +186,12 @@ export function DenialRiskWorkbench() {
           encounter={encounter}
           encounterLoading={encounterLoading}
           encounterError={encounterError}
-          onReloadEncounter={reloadEncounter}
+          onReloadEncounter={() => { reloadEncounter(); evidence.reload(); }}
         />
 
         {encounter && (
           <div className={styles.handoffBar} style={{ marginTop: 18 }}>
-            <Button onClick={runAssessment} busy={running} disabled={encounterLoading}>
+            <Button onClick={runAssessment} busy={running} disabled={encounterLoading || evidence.loading || acknowledging}>
               {validation ? <RefreshCw size={16} aria-hidden="true" /> : <Play size={16} aria-hidden="true" />}
               {validation ? 'Re-run validation & risk' : 'Run validation & risk'}
             </Button>
@@ -243,12 +227,13 @@ export function DenialRiskWorkbench() {
         </Card>
       )}
 
-      {selectedId && !validation && !running && (
+      <FetchState query={evidence}/>
+      {selectedId && evidence.data && !validation && !running && (
         <Card className="full">
           <EmptyState
             icon={Cpu}
             title="No risk assessment loaded yet"
-            description="The backend returns denial risk predictions from POST /validation/process-encounter (no read-only risk-history endpoint is available). Run validation & risk to load current evidence."
+            description={cachedRecord.staleReason || 'Run validation to assess denial risk for this encounter.'}
             action={encounter ? <Button onClick={runAssessment}><Play size={16} aria-hidden="true" /> Run validation &amp; risk</Button> : undefined}
           />
         </Card>

@@ -7,8 +7,7 @@ info:
     Health, Authentication, RBAC, Administrator User & Role Management, Self-Service Profile,
     Patients, Providers, Encounters, and Audit Logs.
 
-    - **Teammate Scope Notice:** Teammate-owned `KAN-6` endpoints (`/api/v1/payers/*`, `/api/v1/validation/*`)
-      are not part of this verified `KAN-4` specification.
+    - Also documents the Phase 9 validation evidence lookup. See docs/frontend-api-contract.md for the full inventory.
     - **Internal Lifecycle APIs:** `EncounterService` transitions (`startCoding`, `markValidated`,
       `markClaimSubmitted`, `closeEncounter`) are internal transaction-safe service methods and are not
       exposed as public HTTP endpoints.
@@ -269,6 +268,39 @@ components:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
 paths:
+  /validation/encounters/{id}/latest:
+    get:
+      summary: Read the latest persisted validation evidence
+      description: ADMIN, CODER or BILLING_SPECIALIST. Does not run inference. Stale evidence cannot authorize billing.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer, minimum: 1, maximum: 2147483647 }
+      responses:
+        '200':
+          description: Latest outcome, or null for missing or incomplete evidence.
+          headers:
+            Cache-Control:
+              schema: { type: string, example: no-store }
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    required: [outcome, staleReason]
+                    properties:
+                      outcome: { type: object, nullable: true }
+                      staleReason: { type: string, nullable: true }
+                      savedAt: { type: string, format: date-time }
+        '400': { description: Invalid encounter identifier }
+        '401': { description: Authentication required }
+        '403': { description: Role not authorized }
+        '404': { description: Encounter not found }
   /health:
     get:
       tags: [Health]

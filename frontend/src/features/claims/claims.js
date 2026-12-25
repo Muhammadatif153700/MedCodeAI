@@ -1,44 +1,153 @@
 'use client';
 
+import Link from 'next/link';
 import { useState } from 'react';
-import { CheckCircle2, RefreshCw, Send, ShieldAlert } from 'lucide-react';
-import { useApiQuery } from '@/hooks/use-api-query';
 import { useAuth } from '@/context/auth-context';
+import { useApiQuery } from '@/hooks/use-api-query';
+import { useToast } from '@/context/toast-context';
 import { PageHeader, ContextDrawer } from '@/components/layout/workbench';
-import { Button, Input, SearchField, Textarea } from '@/components/ui/controls';
-import { Card, DataTable, EmptyState, ErrorState, Pagination, Skeleton, StatusBadge } from '@/components/ui/surfaces';
+import { Button, Input, Textarea } from '@/components/ui/controls';
+import { Card, DataTable, Pagination, StatusBadge } from '@/components/ui/surfaces';
+import { ConfirmDialog } from '@/components/ui/dialog';
+import { FetchState, positiveId, useAction, dateTime } from '@/features/records/shared';
+import { Facts, Failure, formValues } from '@/features/entities/directory';
+import s from '@/features/entities/directory.module.css';
 
-const rows = data => Array.isArray(data) ? data : data?.items || [];
-const tone = status => ['ACCEPTED', 'PAID', 'CLOSED'].includes(status) ? 'success' : ['REJECTED', 'DENIED'].includes(status) ? 'danger' : 'warning';
+const pollable = ['SUBMITTED','RESUBMITTED','IN_PROCESS','ACCEPTED','APPEALED'];
+const editable = ['READY','CORRECTED','REJECTED','PENDING_INFO'];
 
-export function Claims({ followUp = false, initialEncounterId = '' }) {
-  const { api } = useAuth();
-  const [page, setPage] = useState(1);
-  const [search, setSearch] = useState(initialEncounterId);
-  const [selected, setSelected] = useState(null);
-  const [message, setMessage] = useState('');
-  const [saving, setSaving] = useState('');
-  const [error, setError] = useState(null);
-  const query = useApiQuery(followUp ? '/claims/follow-up' : '/claims', { page, limit: 20, encounterId: search || undefined });
-  const details = useApiQuery(selected ? `/claims/${selected}` : null);
-  async function action(kind) {
-    if (!selected) return;
-    setSaving(kind); setError(null);
-    try {
-      const claim = details.data?.claim || details.data;
-      const body = kind === 'submit' ? { revision: claim.revision, confirmed: true } : kind === 'appeal' ? { revision: claim.revision, reason: message } : undefined;
-      await api(`/claims/${selected}/${kind}`, { method: 'POST', body });
-      details.reload(); query.reload(); setMessage('');
-    } catch (err) { setError(err); } finally { setSaving(''); }
-  }
-  const list = rows(query.data);
-  const claim = details.data?.claim || details.data;
+function Snapshot({ form }) {
   return <>
-    <PageHeader title={followUp ? 'Claim follow-up' : 'Claims'} description={followUp ? 'Billing claims needing information or correction.' : 'Prepare, review and submit synthetic claims through the simulated payer gateway.'}>
-      <ContextDrawer title="Workflow notes"><p>The payer gateway is a simulator. Submission and polling update the claim through the development workflow.</p><StatusBadge tone="warning">Simulated payer</StatusBadge></ContextDrawer>
+    <Facts values={{
+      Patient:form.patient.name, Member:form.patient.memberId, 'Date of birth':form.patient.dob,
+      Gender:form.patient.gender, Provider:form.provider.name, NPI:form.provider.npi,
+      Payer:form.payer.name, Plan:form.plan.name, 'Service date':form.encounter.encounterDate,
+      POS:form.encounter.placeOfService, 'Validation run':form.validationRun?.id,
+      'Prior authorization':form.plan.authRequired ? 'Required':'Not required by plan',
+    }}/>
+    <DataTable caption="Reviewed claim codes" rows={form.codes} columns={[
+      {key:'codeType',label:'Family'},{key:'code',label:'Code'},{key:'description',label:'Description'},
+      {key:'units',label:'Units'},{key:'modifiers',label:'Modifiers',render:r=>r.modifiers.join(', ') || '—'},
+    ]}/>
+  </>;
+}
+
+function ClaimForm({ id,claim,done,cancel }) {
+  const preview = useApiQuery(`/encounters/${id}/claim-form`);
+  const { api } = useAuth();
+  const { busy,run,error } = useAction();
+  function save(event) {
+    event.preventDefault();
+    const values = formValues(event.currentTarget);
+    const body = { ...values, authorizationNumber:values.authorizationNumber || null,
+      sourceVersion:preview.data.sourceVersion };
+    if (claim) body.revision = claim.revision;
+    run(async () => {
+      const { data } = await api(claim ? `/claims/${claim.id}` : `/encounters/${id}/claims`,
+        { method:claim ? 'PATCH':'POST',body });
+      done(data.claim.id);
+    });
+  }
+  return <Card className={s.form}>
+    <h2>Claim preview · Encounter #{id}</h2>
+    <FetchState query={preview}/>
+    <Link className="underline" href={`/validation?encounterId=${id}`}>Review validation</Link>
+    {preview.data && <form className={s.form} onSubmit={save}>
+      <Snapshot form={preview.data.form}/>
+      {preview.data.missingFields.length > 0 && <p role="alert">Missing: {preview.data.missingFields.join(', ')}</p>}
+      <Input label="Authorization number" name="authorizationNumber" pattern="[A-Za-z0-9._\-]+" maxLength={64}
+        required={['REJECTED','PENDING_INFO'].includes(claim?.status)}
+        defaultValue={claim?.formDataJson.authorizationNumber || ''}/>
+      <Textarea label="Billing note" name="billingNote" maxLength={500} defaultValue={claim?.formDataJson.billingNote || ''}/>
+      <Failure error={error}/>
+      <div className={s.row}>
+        <Button type="submit" busy={busy} disabled={!!preview.data.missingFields.length}>
+          {claim ? 'Save changes':'Prepare claim'}
+        </Button>
+        <Button variant="secondary" disabled={busy} onClick={preview.reload}>Refresh preview</Button>
+      </div>
+    </form>}
+    <Button variant="secondary" disabled={busy} onClick={cancel}>Cancel</Button>
+  </Card>;
+}
+
+function Detail({ claim,refresh,edit,close }) {
+  const { api } = useAuth();
+  const { busy,error,run } = useAction();
+  const [confirm,setConfirm] = useState(false);
+  const [reason,setReason] = useState('');
+  const { status,revision,formDataJson:stored } = claim;
+  function action(kind) {
+    const body = kind==='submit' ? {revision,confirmed:true} : kind==='appeal' ? {revision,reason:reason.trim()} : {};
+    setConfirm(false);
+    run(async () => {
+      await api(`/claims/${claim.id}/${kind}`,{ method:'POST',body });
+      refresh();
+    });
+  }
+  return <Card className={s.form}>
+    <div className={s.heading}><h2>Claim #{claim.id} · Encounter #{claim.encounterId}</h2><StatusBadge>{status}</StatusBadge></div>
+    <p>Revision {revision} · Simulated payer receipt: {claim.externalRef || 'Not submitted'}</p>
+    {stored?.form && <Snapshot form={stored.form}/>}
+    <p>Authorization: {stored?.authorizationNumber || 'None'} · Billing note: {stored?.billingNote || 'None'}</p>
+    <h3>Status history</h3>
+    <ol className="timeline">{claim.statusHistory.map(item=><li key={item.id}>
+      <strong>{item.status}</strong> · {dateTime(item.changedAt)} · {item.note}
+      {item.followUpDate && ` · Follow-up: ${item.followUpDate.slice(0,10)}`}
+    </li>)}</ol>
+    <Failure error={error}/>
+    {status==='DENIED' && <Textarea label="Appeal reason" value={reason} onChange={e=>setReason(e.target.value)} maxLength={500}/>}
+    <div className={s.row}>
+      {editable.includes(status) && <Button variant="secondary" disabled={busy} onClick={edit}>Edit billing details</Button>}
+      {['READY','CORRECTED'].includes(status) && <Button disabled={busy} onClick={()=>setConfirm(true)}>Submit to simulator</Button>}
+      {pollable.includes(status) && <Button busy={busy} onClick={()=>action('poll')}>Poll status</Button>}
+      {status==='DENIED' && <Button busy={busy} disabled={!reason.trim()} onClick={()=>action('appeal')}>Submit appeal</Button>}
+      <Button variant="secondary" disabled={busy} onClick={refresh}>Refresh claim</Button>
+      <Link className="button button-secondary" href={`/reports?encounterId=${claim.encounterId}`}>Reports</Link>
+      <Button variant="secondary" disabled={busy} onClick={close}>Close</Button>
+    </div>
+    <ConfirmDialog open={confirm} onClose={()=>setConfirm(false)} onConfirm={()=>action('submit')}
+      title={`Submit claim #${claim.id}, revision ${revision}?`} description="Confirm the reviewed form. This sends the claim only to the local simulated payer."
+      confirmLabel="Confirm simulated submission"/>
+  </Card>;
+}
+
+export function Claims({ followUp=false,initialEncounterId='' }) {
+  const [page,setPage] = useState(1);
+  const [search,setSearch] = useState(initialEncounterId);
+  const [selected,setSelected] = useState(null);
+  const [preview,setPreview] = useState(null);
+  const notify = useToast();
+  const id = positiveId(search);
+  const list = useApiQuery(followUp ? '/claims/follow-up':'/claims',{page,limit:20,encounterId:id});
+  const details = useApiQuery(selected ? `/claims/${selected}` : null);
+  const claim = details.data?.claim;
+  function refresh() { list.reload(); details.reload(); }
+  function close() { setPreview(null); setSelected(null); }
+  return <>
+    <PageHeader title={followUp?'Claim follow-up':'Claims'} description="Review billing details and track the local simulated payer.">
+      <ContextDrawer title="Workflow notes"><p>Review validation and codes before preparing a claim. Poll submitted claims for simulator updates. Rejected claims require corrected authorization and resubmission.</p></ContextDrawer>
     </PageHeader>
-    <Card><div className="toolbar"><SearchField value={search} onChange={value => { setSearch(value); setPage(1); }} label="Encounter filter" placeholder="Filter by encounter ID" />{search && <Button variant="secondary" onClick={() => { setSearch(''); setPage(1); }}>Clear</Button>}</div>
-      {query.loading ? <Skeleton rows={5}/> : query.error ? <ErrorState message={query.error.message} onRetry={query.reload}/> : <DataTable caption="Claims" rows={list} columns={[{ key: 'id', label: 'Claim', render: row => <button className="table-link" onClick={() => setSelected(row.id)}>{row.id}</button> }, { key: 'encounterId', label: 'Encounter' }, { key: 'status', label: 'Status', render: row => <StatusBadge tone={tone(row.status)}>{row.status}</StatusBadge> }, { key: 'followUpDate', label: 'Follow-up' }, { key: 'lastChangedAt', label: 'Updated', render: row => row.lastChangedAt ? new Date(row.lastChangedAt).toLocaleDateString() : '—' }]} rowKey={row => row.id}/>}<Pagination meta={query.meta} onPage={setPage} busy={query.loading}/></Card>
-    {selected && <Card className="full"><div className="section-heading"><div><h2>Claim {selected}</h2><p className="muted">Revision {claim?.revision ?? '—'} · source version {claim?.sourceVersion || '—'}</p></div><Button variant="secondary" onClick={() => setSelected(null)}>Close</Button></div>{details.loading ? <Skeleton rows={4}/> : details.error ? <ErrorState message={details.error.message} onRetry={details.reload}/> : claim && <div className="detail-grid"><div><StatusBadge tone={tone(claim.status)}>{claim.status}</StatusBadge><p>{claim.billingNote || 'No billing note supplied.'}</p><h3>Status history</h3><ol className="timeline">{(claim.statusHistory || []).map(item => <li key={`${item.status}-${item.at}`}><strong>{item.status}</strong><small>{item.at ? new Date(item.at).toLocaleString() : ''}</small></li>)}</ol></div><div className="stack-actions">{['READY','CORRECTED'].includes(claim.status) && <Button busy={saving === 'submit'} onClick={() => action('submit')}><Send size={16}/> Confirm simulated submission</Button>}{['PENDING_INFO','REJECTED'].includes(claim.status) && <><Input label="Correction / authorization note" value={message} onChange={event => setMessage(event.target.value)} /><Button busy={saving === 'poll'} variant="secondary" onClick={() => action('poll')}><RefreshCw size={16}/> Poll status</Button></>}{claim.status === 'DENIED' && <><Textarea label="Appeal reason" value={message} onChange={event => setMessage(event.target.value)} hint="1–500 characters"/><Button busy={saving === 'appeal'} onClick={() => action('appeal')}><ShieldAlert size={16}/> Submit appeal</Button></>}{error && <ErrorState message={error.message}/>}</div></div>}</Card>}
-    </>;
+    <div className={s.stack}>
+      {preview ? <ClaimForm id={preview} claim={claim} cancel={()=>{setPreview(null);refresh();}}
+        done={value=>{setSelected(value);setPreview(null);refresh();notify('Claim saved.','success');}}/> :
+      selected ? <><FetchState query={details}/>{details.error && <Button onClick={close}>Back to list</Button>}
+        {claim && <Detail claim={claim} refresh={refresh} edit={()=>setPreview(claim.encounterId)} close={close}/>}</> :
+      <Card className={s.form}>
+        <div className="toolbar">
+          <Input label="Encounter filter" type="number" min="1" value={search} onChange={e=>{setSearch(e.target.value);setPage(1);}}/>
+          {!followUp && <Button disabled={!id} onClick={()=>setPreview(id)}>Preview claim</Button>}
+          <Button variant="secondary" onClick={()=>{setSearch('');setPage(1);}}>Clear</Button>
+        </div>
+        <FetchState query={list}/>
+        {list.data && <DataTable caption="Claims" rows={list.data} columns={[
+          {key:'id',label:'Claim',render:r=><button className="table-link" onClick={()=>setSelected(r.id)}>Claim #{r.id}</button>},
+          {key:'encounterId',label:'Encounter'},{key:'status',label:'Status',render:r=><StatusBadge>{r.status}</StatusBadge>},
+          {key:'followUpDate',label:'Follow-up',render:r=>r.followUpDate?.slice(0,10) || '—'},
+          {key:'lastChangedAt',label:'Updated',render:r=>r.lastChangedAt ? dateTime(r.lastChangedAt):'—'},
+        ]}/>}
+        <Pagination meta={list.meta} onPage={setPage}/>
+      </Card>}
+    </div>
+  </>;
 }

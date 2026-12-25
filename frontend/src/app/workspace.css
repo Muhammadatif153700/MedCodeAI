@@ -1,3 +1,20 @@
+.app-shell .toolbar, .stack-actions, .activity-list > div, .status-list > div, .session-row {
+  display: flex; gap: 12px; align-items: center; flex-wrap: wrap;
+}
+.app-shell .toolbar { align-items: end; }
+.activity-list > div, .status-list > div, .timeline li { padding-block: 10px; border-bottom: 1px solid var(--line); }
+.status-list > div { justify-content: space-between; }
+.table-link { text-decoration: underline; text-underline-offset: 3px; }
+.report-json, .message p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.chat-layout { display: grid; gap: 24px; grid-template-columns: minmax(260px, 1fr) minmax(0, 2fr); align-items: start; }
+.chat-layout .surface, .message-list, .message, .chat-compose { display: grid; gap: 12px; min-width: 0; }
+.message, .session-row { padding: 12px; background: var(--bg); border-radius: var(--nested); }
+.message { justify-items: start; }
+.user-message, .session-row.selected { background: var(--accent-bg); color: var(--accent-ink); }
+.chat-layout .pagination > div { flex-wrap: wrap; }
+@media (max-width: 900px) {
+  .chat-layout { grid-template-columns: minmax(0, 1fr); }
+}
 .app-shell {
   --rail: 56px;
   --drawer: 420px;

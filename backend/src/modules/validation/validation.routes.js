@@ -1,7 +1,7 @@
 const express = require('express');
 const { z } = require('zod');
 const validationService = require('./validation.service');
-const { processEncounter } = require('./validation.workflow');
+const { processEncounter, latestEvidence } = require('./validation.workflow');
 const HTTP_STATUS = require('../../constants/httpStatus');
 const { sendSuccess } = require('../../utils/ApiResponse');
 const asyncHandler = require('../../utils/asyncHandler');
@@ -44,6 +44,17 @@ const reimbursementEstimateSchema = {
     })
     .strict(),
 };
+
+router.get(
+  '/encounters/:id/latest',
+  authenticate,
+  authorize(ROLES.ADMIN, ROLES.CODER, ROLES.BILLING_SPECIALIST),
+  validate({ params: z.object({ id: z.coerce.number().int().positive().max(2147483647) }) }),
+  asyncHandler(async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    return sendSuccess(res, HTTP_STATUS.OK, await latestEvidence(req.params.id));
+  })
+);
 
 router.post(
   '/process-encounter',

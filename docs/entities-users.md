@@ -15,7 +15,7 @@ Only empty `OPEN` visits can be edited. Administrators can close empty open visi
 
 Administrators use `/users` → **Pending requests** to approve a registration with one of the roles from `GET /roles` or permanently reject it. Account activity and approval are separate. Self-disable and self-demotion controls are hidden; the backend enforces last-administrator protection transactionally.
 
-The backend currently returns HTTP 500 on the documented `isActive` query because it passes the unconverted string to Prisma. When Access is selected, the directory fetches the matching pages in batches of 100, filters the returned boolean in memory and paginates the results. Other filters remain server-side. This costs extra requests on large directories.
+Access filtering is server-side. Both user lists accept only `true` and `false` for `isActive`; omit it for both states.
 
 All signed-in staff can edit `/profile`. A successful profile update refreshes the name and email in the authentication context. Only `INVALID_CURRENT_PASSWORD` on the password endpoint allows correction without ending the session. A successful password change ends the session immediately; other sessions encounter revocation on their next authenticated request.
 

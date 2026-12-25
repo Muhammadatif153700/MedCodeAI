@@ -1,6 +1,6 @@
 # MedCodeAI frontend development
 
-This foundation supplies real login and registration, role-aware navigation, client infrastructure and shared UI primitives. Business module links are explicitly marked **In development**. The dashboard is currently a workspace launcher; it shows no invented metrics. See the [112-operation API contract](frontend-api-contract.md) and [backend team setup](frontend-team-setup.md).
+The workspace supplies login and registration, role-aware navigation, business modules and shared UI primitives. The dashboard loads role-specific activity from Express. See the [113-operation API contract](frontend-api-contract.md) and [backend team setup](frontend-team-setup.md).
 
 See the [clinical teal design system](frontend-design-system.md) for current screenshots, layout examples and shared controls.
 

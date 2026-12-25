@@ -1,6 +1,6 @@
 # Frontend API contract
 
-**Base:** `http://127.0.0.1:5000/api/v1`. All paths below are relative to this URL. Use synthetic data only. The [mounted routers](../backend/src/routes/index.js) register **112 operations**: 51 GET, 25 POST, 23 PATCH, 13 DELETE. This excludes automatic HEAD/OPTIONS, the upload body parser, Swagger and the private Python API. [The contract test](../backend/tests/teamHandover.test.js) compares each method and path with Express. Inputs, permissions and result fields below come from the corresponding [modules](../backend/src/modules).
+**Base:** `http://127.0.0.1:5000/api/v1`. All paths below are relative to this URL. Use synthetic data only. The [mounted routers](../backend/src/routes/index.js) register **113 operations**: 52 GET, 25 POST, 23 PATCH, 13 DELETE. This excludes automatic HEAD/OPTIONS, the upload body parser, Swagger and the private Python API. [The contract test](../backend/tests/teamHandover.test.js) compares each method and path with Express. Inputs, permissions and result fields below come from the corresponding [modules](../backend/src/modules).
 
 ## Client conventions
 
@@ -169,6 +169,7 @@ Use existing CPT or HCPCS references. `WARN,WARNING,FLAG,DENY,ERROR` require cod
 | Operation | Role | Input | Result |
 |---|---|---|---|
 | `POST /validation/process-encounter` | ABC; AB to acknowledge | encounterId,placeOfService?,reviewRunId? | outcome below |
+| `GET /validation/encounters/:id/latest` | ABC | — | `{outcome,staleReason,savedAt?}`. Missing or incomplete runs return a null outcome. Stale results are historical only. No inference or mutation. |
 
 1. Finish reviews. Omit `reviewRunId` for a new run; any supplied place of service must match the saved value. Read `validation:{runId,snapshotHash,modelVersion,overallStatus,mode,results}`, `denialRisks`, `mlSuggestions`, `mlDenialRisk`, `reviewRequired`, `reviewed`, `warnings`, `financialEstimate`, `encounterStatus`, `lifecycleUpdated` and `message`.
 2. Show deterministic results and risks separately from `AVAILABLE` ML `findings` and `denial_probability` (0–1), `risk_level`, `contributing_factors`, `recommended_actions`. An `UNAVAILABLE` result has `reason` and no prediction. `RULE_ONLY` means compatibility was unavailable; check risk separately. HTTP 200 can include failed rules.
@@ -243,7 +244,7 @@ Use the [action and entity enums](../backend/src/modules/audit/audit.constants.j
 
 Suggested coordination by backend area; confirm ticket scope against the team's board.
 
-- **Muhammad Ali — KAN-63, KAN-65:** share authenticated request/error handling and role navigation. Pass stable patient, provider and encounter IDs; distinguish empty lists from 403s.
-- **Farhan — KAN-64, KAN-66:** keep upload and analysis separate, reuse saved results, expose evidence and individual modifier decisions. Refresh encounter and pending-review counts after writes.
+- **KAN-63, KAN-65:** keep upload and analysis separate, reuse saved results, expose evidence and individual modifier decisions. Refresh encounter and pending-review counts after writes.
+- **KAN-64, KAN-66:** share authenticated request/error handling and role navigation. Pass stable patient, provider and encounter IDs; distinguish empty lists from 403s.
 - **Muhammad Atif — KAN-67, KAN-68:** preserve payer/plan selection and string identifiers. Show mandatory results, advisory risk and missing prices separately; hand off the latest reviewed run.
 - **Abdul Haseeb — KAN-69, KAN-70:** use the billing identity for claims, retain form version and revision through confirmation, refresh history and follow-up, and handle authenticated PDF downloads.

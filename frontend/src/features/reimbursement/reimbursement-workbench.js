@@ -372,6 +372,7 @@ export function ReimbursementWorkbench() {
             <Button type="submit" busy={estimating}>
               <Calculator size={16} aria-hidden="true" /> Calculate estimate
             </Button>
+            {selectedId && isBilling && <Link className="button button-secondary" href={`/claims?encounterId=${selectedId}`}>Open claims</Link>}
             {selectedId && (
               <Link className="button button-secondary" href={`/validation?encounterId=${selectedId}`}>
                 <ShieldCheck size={16} aria-hidden="true" /> Open Claim Validation

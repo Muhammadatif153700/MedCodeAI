@@ -12,7 +12,7 @@
 
 ## 2a. Production Route Registration (Verified)
 - [x] `KAN-7` claims and reports routers are mounted in `backend/src/routes/index.js` before the generic `/encounters` router, with no duplicate prefixes.
-- [x] The application registers **112** HTTP operations under `/api/v1` (33 shared/KAN-4, 11 KAN-5, 47 KAN-6, 13 claims/reports, 5 chat, 3 dashboard). OpenAPI remains scoped to 32 verified KAN-4 operations until Phase 7.
+- [x] The application registers **113** HTTP operations under `/api/v1` (33 shared/KAN-4, 11 KAN-5, 48 KAN-6, 13 claims/reports, 5 chat, 3 dashboard). OpenAPI covers 32 KAN-4 operations plus the latest validation lookup.
 - [x] [KAN-50–54](./phase5-api.md): owner-only chat, role-filtered dashboard, billing-only follow-up queue, opt-in development worker and existing admin audit retrieval covered by mocked router and scheduler tests.
 - [ ] Before live testing, confirm the Phase 3 validation migration on the approved target, configure a provider if needed, and designate one worker process and an approved billing account.
 - [x] `KAN-32`..`KAN-39` reference-management APIs under `/payers/*` enforce strict Zod bodies/queries, `ADMIN`-only mutations, role-gated reads, shared `sendSuccess`/`ApiError` envelopes, safe Prisma error mapping, atomic Serializable transactions with in-transaction audit logs, duplicate/FK/dependency checks and reference-protected code/modifier deletion; see [docs/kan6-api-contract.md](./kan6-api-contract.md).

@@ -1,6 +1,6 @@
 # MedCodeAI clinical teal design system
 
-Use the [development guide](frontend-development-guide.md) for installation and the [API contract](frontend-api-contract.md) for operation-specific roles and payloads. The workbench currently lists authorized modules. Dashboard metrics and business workflows remain in development.
+Use the [development guide](frontend-development-guide.md) for installation and the [API contract](frontend-api-contract.md) for operation-specific roles and payloads. The workspace lists authorized modules and shows role-specific dashboard metrics.
 
 ## Reference and tokens
 

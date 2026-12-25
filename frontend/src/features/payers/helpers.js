@@ -108,45 +108,12 @@ export const RISK_LEVEL_TONES = {
   HIGH: 'danger',
 };
 
-// Strictly in-memory cache of the most recent POST /validation/process-encounter
-// response during this React session so navigating between /validation and
-// /denial-risk preserves exact server evidence without persisting sensitive data
-// to web storage or triggering duplicate runs.
-const validationMemory = new Map();
-
-function cacheKey(userId, encounterId) {
-  return `${userId ?? 'anon'}:${encounterId}`;
-}
-
-export function saveValidationOutcome(userId, encounterId, outcome) {
-  if (!userId || !encounterId || !outcome) return;
-  validationMemory.set(cacheKey(userId, encounterId), {
-    outcome,
-    savedAt: new Date().toISOString(),
-    staleReason: null,
-  });
-}
-
-export function getValidationOutcome(userId, encounterId) {
-  if (!userId || !encounterId) return null;
-  return validationMemory.get(cacheKey(userId, encounterId)) ?? null;
-}
-
-export function markValidationStale(userId, encounterId, reason) {
-  const key = cacheKey(userId, encounterId);
-  const existing = validationMemory.get(key);
-  if (!existing) return;
-  validationMemory.set(key, { ...existing, staleReason: reason || 'Inputs changed since this validation run.' });
-}
-
-export function clearValidationOutcome(userId, encounterId) {
-  if (!userId || !encounterId) return;
-  validationMemory.delete(cacheKey(userId, encounterId));
-}
-
 export function isClaimEligible(record) {
   if (!record?.outcome) return { eligible: false, reason: 'Run claim validation for this encounter first.' };
   if (record.staleReason) return { eligible: false, reason: record.staleReason };
+  if (record.outcome.mlDenialRisk?.status === 'PENDING') {
+    return { eligible: false, reason: 'Risk assessment is pending. Refresh the evidence before billing.' };
+  }
   const { validation, denialRisks = [], reviewRequired, encounterStatus } = record.outcome;
   if (!validation?.runId) return { eligible: false, reason: 'No validation run is available.' };
   if (validation.overallStatus === 'FAILED' || (validation.results || []).some(item => item.status === 'FAILED')) {

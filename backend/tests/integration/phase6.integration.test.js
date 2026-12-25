@@ -103,6 +103,10 @@ test('review, failed validation, revalidation, stale evidence, submission and sc
   } });
   const encounterId = encounter.id;
   tracker.encounterIds.push(encounterId);
+  const latest = `/validation/encounters/${encounterId}/latest`;
+  await api('REVIEWER', 'get', latest).expect(403);
+  await api('CODER', 'get', '/validation/encounters/0/latest').expect(400);
+  expect((await billing('get', latest).expect(200)).body.data.outcome).toBeNull();
   const rawText = 'Synthetic diagnosis and synthetic procedure.';
   const record = (await api('CODER', 'post', '/records', {
     encounterId, fileName: 'fixture.txt', mimeType: 'text/plain', contentBase64: Buffer.from(rawText).toString('base64'),
@@ -134,6 +138,10 @@ test('review, failed validation, revalidation, stale evidence, submission and sc
     }).expect(200)).body.data;
   }
   const failed = await validate();
+  const saved = await api('CODER', 'get', latest).expect(200);
+  expect(saved.headers['cache-control']).toBe('no-store');
+  expect(saved.body.data.outcome.validation).toEqual(failed.validation);
+  expect(JSON.stringify(saved.body.data)).not.toMatch(/reviewedBy|mlEvidence|snapshotJson/);
   expect(failed.validation.overallStatus).toBe('FAILED');
   expect(failed.encounterStatus).toBe('CODING_IN_PROGRESS');
   expect(failed.denialRisks.some(r => r.riskLevel === 'HIGH')).toBe(true);
@@ -142,7 +150,12 @@ test('review, failed validation, revalidation, stale evidence, submission and sc
   }).expect(409);
   const procedure = analysis.codingSuggestions.find(item => item.codeType === 'CPT');
   await api('REVIEWER', 'patch', `/coding/suggestions/${procedure.id}/modifiers/SM1/review`, { status: 'ACCEPTED' }).expect(200);
+  expect((await billing('get', latest).expect(200)).body.data.staleReason).toBeTruthy();
   const passed = await validate();
+  const fresh = (await api('ADMIN', 'get', latest).expect(200)).body.data;
+  expect(fresh.staleReason).toBeNull();
+  expect(fresh.outcome.validation.runId).toBe(passed.validation.runId);
+  expect(fresh.outcome.reviewed).toBe(true);
   expect(passed.encounterStatus).toBe('VALIDATED');
   expect(passed.validation.overallStatus).toBe('PASSED');
   const runs = await prisma.validationRun.findMany({

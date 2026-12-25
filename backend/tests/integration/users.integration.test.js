@@ -28,6 +28,17 @@ describe('Integration: Admin User Management, Profile & JWT Revocation (Real Pos
     await disconnectPrisma();
   });
 
+  test('Boolean access filters include and exclude a real account', async () => {
+    const { user } = await createSyntheticUser(tracker, 'CODER');
+    for (const active of [true,false]) {
+      const res = await request(app).get('/api/v1/users')
+        .query({ search:user.email, role:'CODER', page:1, limit:1, isActive:String(active) })
+        .set('Authorization', `Bearer ${adminToken}`).expect(200);
+      expect(res.body.data.map(row => row.id)).toEqual(active ? [user.id] : []);
+      expect(res.body.meta.total).toBe(active ? 1 : 0);
+    }
+  });
+
   test('Admin listing, search/filter/pagination, pending retrieval, approval, rejection, invalid transitions, role assignment, and self/last-admin guards', async () => {
     // Non-admin rejected
     const { user: coder, password: coderPw } = await createSyntheticUser(tracker, 'CODER');
