@@ -55,6 +55,25 @@ describe('Administrator User & Role Management (Phase 8 / KAN-15)', () => {
     jest.clearAllMocks();
   });
 
+  test.each([['users',true],['users',false],['users/pending',false]])(
+    '%s forwards isActive=%s as a boolean to both Prisma queries', async (path, active) => {
+      mockAuthUser();
+      prisma.user.findMany.mockResolvedValueOnce([]);
+      prisma.user.count.mockResolvedValueOnce(0);
+      await request(app).get(`/api/v1/${path}?isActive=${active}&page=2&limit=7&search=Demo&role=CODER`)
+        .set('Authorization', `Bearer ${adminToken}`).expect(200);
+      const where = expect.objectContaining({ isActive:active, role:{ name:'CODER' }, OR:expect.any(Array) });
+      expect(prisma.user.findMany).toHaveBeenCalledWith(expect.objectContaining({ where, skip:7, take:7 }));
+      expect(prisma.user.count).toHaveBeenCalledWith({ where });
+    });
+
+  test.each(['1','False','yes',''])('rejects invalid isActive=%s', async value => {
+    mockAuthUser();
+    await request(app).get(`/api/v1/users?isActive=${value}`)
+      .set('Authorization', `Bearer ${adminToken}`).expect(400);
+    expect(prisma.user.findMany).not.toHaveBeenCalled();
+  });
+
   test('Requires authentication (401) and rejects non-ADMIN roles (403)', async () => {
     expect((await request(app).get('/api/v1/users')).status).toBe(401);
     expect((await request(app).get('/api/v1/roles')).status).toBe(401);

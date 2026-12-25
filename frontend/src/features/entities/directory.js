@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { ArrowLeft, Plus, RefreshCw } from 'lucide-react';
 import { useApiQuery } from '@/hooks/use-api-query';
 import { useAuth } from '@/context/auth-context';
@@ -28,58 +28,11 @@ export function Failure({ error }) {
     message={[error.message, ...fields].join(' ')}/>;
 }
 
-// The users service currently passes isActive query strings to a Prisma boolean
-// field. Apply this one filter across all server pages before slicing the result.
-function useDirectory(path,filter,page) {
-  const { api } = useAuth();
-  const limit = 10;
-  const normal = useApiQuery(filter.isActive ? null : path,{ ...filter,page,limit });
-  const [result,setResult] = useState(null);
-  const [revision,setRevision] = useState(0);
-  const key = filter.isActive ? JSON.stringify([path,filter,revision]) : null;
-  useEffect(() => {
-    if (!key) return;
-    const controller = new AbortController();
-    const [endpoint,{ isActive,...params }] = JSON.parse(key);
-    async function load() {
-      const matches = [];
-      const ids = new Set();
-      let current = 1;
-      let meta;
-      do {
-        const response = await api(endpoint,{ query:{ ...params,page:current,limit:100 },signal:controller.signal });
-        meta = response.meta;
-        for (const row of response.data) {
-          ids.add(row.id);
-          if (row.isActive === (isActive === 'true')) matches.push(row);
-        }
-        current++;
-      } while (current <= meta.totalPages);
-      if (ids.size !== meta.total) throw Error('Accounts changed during loading. Refresh the list.');
-      return matches;
-    }
-    load().then(rows => {
-      if (!controller.signal.aborted) setResult({ key,rows });
-    },error => {
-      if (!controller.signal.aborted) setResult({ key,error });
-    });
-    return () => controller.abort();
-  },[api,key]);
-  if (!key) return normal;
-  const current = result?.key === key ? result : null;
-  const total = current?.rows?.length || 0;
-  return {
-    loading:!current, error:current?.error, reload:() => setRevision(n => n+1),
-    data:current?.rows?.slice((page-1)*limit,page*limit),
-    meta:{ total,page,limit,totalPages:Math.ceil(total/limit) },
-  };
-}
-
 export function Directory({ title, description, path, columns, filters, create, open, pending = false }) {
   const [page,setPage] = useState(1);
   const [filter,setFilter] = useState({});
   const [issue,setIssue] = useState('');
-  const query = useDirectory(path,filter,page);
+  const query = useApiQuery(path,{ ...filter,page,limit:10 });
   function search(event) {
     event.preventDefault();
     const values = formValues(event.currentTarget);

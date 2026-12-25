@@ -7,10 +7,10 @@ The shared Next.js workspace is in `frontend/`. See the [frontend development gu
 
 ## Frontend team quick start
 
-Use **synthetic data only**. Start with the [Windows setup guide](docs/frontend-team-setup.md) and [complete frontend API contract](docs/frontend-api-contract.md). The API exposes 112 operations; Swagger covers a subset. CRUD, auth, dashboard and reference screens run without Python or a Groq key.
+Use **synthetic data only**. Start with the [Windows setup guide](docs/frontend-team-setup.md), [API contract](docs/frontend-api-contract.md) and [acceptance walkthrough](docs/final-fullstack-verification.md). The API exposes 113 operations; Swagger covers a subset. CRUD, auth, dashboard and reference screens run without Python or a Groq key.
 
 ```powershell
-git clone --branch feature/final-backend-integration https://github.com/Muhammadatif153700/MedCodeAI.git
+git clone --branch dev https://github.com/Muhammadatif153700/MedCodeAI.git
 Set-Location MedCodeAI
 .\scripts\setup-backend.ps1
 # Configure backend/.env and provision your personal Neon branch per the guide.
@@ -18,7 +18,7 @@ Set-Location MedCodeAI
 node backend/scripts/start-dev.js
 ```
 
-Use `dev` as the clone branch once the integration PR has merged. The setup script never migrates or seeds. The server checks `http://127.0.0.1:5000/api/v1/health` and `/api/v1/health/db`. Press Enter to stop. See the guide for opt-in `--ml` and `--groq` flags, model approval and synthetic fixtures.
+For pre-merge verification use the local integration checkout. The setup script never migrates or seeds. The server checks `http://127.0.0.1:5000/api/v1/health` and `/api/v1/health/db`. Press Enter to stop. See the guide for opt-in `--ml` and `--groq` flags, model approval and synthetic fixtures.
 
 ## Backend command reference
 

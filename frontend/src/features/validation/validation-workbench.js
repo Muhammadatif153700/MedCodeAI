@@ -1,6 +1,7 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
+import { FetchState } from '@/features/records/shared';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
@@ -43,12 +44,9 @@ import {
   errorSummary,
   formatDate,
   getSuggestionCode,
-  getValidationOutcome,
   guidanceForCheck,
   isClaimEligible,
-  markValidationStale,
   parsePositiveInt,
-  saveValidationOutcome,
   shortHash,
 } from '@/features/payers/helpers';
 import styles from '@/features/payers/shared.module.css';
@@ -65,7 +63,7 @@ export function ValidationWorkbench() {
   const [runError, setRunError] = useState('');
   const [ackOpen, setAckOpen] = useState(false);
   const [acknowledging, setAcknowledging] = useState(false);
-  const [recordVersion, setRecordVersion] = useState(0);
+  const evidence = useApiQuery(selectedId ? `/validation/encounters/${selectedId}/latest` : null);
 
   const canAcknowledge = ['ADMIN', 'BILLING_SPECIALIST'].includes(user?.role);
   const canReadRules = ['ADMIN', 'BILLING_SPECIALIST'].includes(user?.role);
@@ -95,13 +93,7 @@ export function ValidationWorkbench() {
     payerId && canReadRules ? `/payers/rules/${payerId}` : null,
   );
 
-  const cachedRecord = useMemo(
-    () => {
-      void recordVersion;
-      return selectedId ? getValidationOutcome(user?.id, selectedId) : null;
-    },
-    [user?.id, selectedId, recordVersion],
-  );
+  const cachedRecord = evidence.data;
   const outcome = cachedRecord?.outcome || null;
   const validation = outcome?.validation || null;
   const denialRisks = outcome?.denialRisks || [];
@@ -113,7 +105,7 @@ export function ValidationWorkbench() {
   const approvedCodes = suggestions.filter(item => ['ACCEPTED', 'EDITED'].includes(item.reviewStatus));
   const pendingSuggestions = suggestions.filter(
     item => item.reviewStatus === 'SUGGESTED'
-      || (item.modifiers || []).some(mod => mod.reviewStatus === 'SUGGESTED'),
+      || (item.reviewStatus === 'ACCEPTED' && (item.modifiers || []).some(mod => mod.reviewStatus === 'SUGGESTED')),
   );
   const rejectedCodes = suggestions.filter(item => item.reviewStatus === 'REJECTED');
 
@@ -167,8 +159,7 @@ export function ValidationWorkbench() {
           : {}),
       };
       const { data } = await api('/validation/process-encounter', { method: 'POST', body });
-      saveValidationOutcome(user?.id, selectedId, data);
-      setRecordVersion(v => v + 1);
+      evidence.reload();
       reloadEncounter();
       notify(
         data.validation?.overallStatus === 'FAILED'
@@ -177,10 +168,7 @@ export function ValidationWorkbench() {
         data.validation?.overallStatus === 'FAILED' ? 'danger' : 'success',
       );
     } catch (err) {
-      if (err.status === 409) {
-        markValidationStale(user?.id, selectedId, err.message);
-        setRecordVersion(v => v + 1);
-      }
+      evidence.reload();
       setRunError(errorSummary(err, 'Validation run failed.'));
       notify(errorSummary(err, 'Validation run failed.'), 'danger');
     } finally {
@@ -193,20 +181,16 @@ export function ValidationWorkbench() {
     setAcknowledging(true);
     setRunError('');
     try {
-      const { data } = await api('/validation/process-encounter', {
+      await api('/validation/process-encounter', {
         method: 'POST',
         body: { encounterId: selectedId, reviewRunId: validation.runId },
       });
-      saveValidationOutcome(user?.id, selectedId, data);
-      setRecordVersion(v => v + 1);
+      evidence.reload();
       setAckOpen(false);
       reloadEncounter();
       notify(`Acknowledged ML/validation evidence for run #${validation.runId}.`, 'success');
     } catch (err) {
-      if (err.status === 409) {
-        markValidationStale(user?.id, selectedId, err.message);
-        setRecordVersion(v => v + 1);
-      }
+      evidence.reload();
       setAckOpen(false);
       setRunError(errorSummary(err, 'Could not acknowledge validation evidence.'));
       notify(errorSummary(err, 'Could not acknowledge validation evidence.'), 'danger');
@@ -306,7 +290,7 @@ export function ValidationWorkbench() {
             <Link href={selectedId ? `/coding?encounterId=${selectedId}` : '/coding'}>AI Coding Analysis</Link>
             <Link href={selectedId ? `/denial-risk?encounterId=${selectedId}` : '/denial-risk'}>Denial Risk Analysis</Link>
             <Link href="/payers">Payers &amp; plans</Link>
-            <Link href="/libraries">Coding libraries</Link>
+            {!isBilling && <Link href="/libraries">Coding libraries</Link>}
           </div>
         </div>
       </ContextDrawer>
@@ -320,12 +304,12 @@ export function ValidationWorkbench() {
           encounter={encounter}
           encounterLoading={encounterLoading}
           encounterError={encounterError}
-          onReloadEncounter={() => { reloadEncounter(); reloadSuggestions(); }}
+          onReloadEncounter={() => { reloadEncounter(); reloadSuggestions(); evidence.reload(); }}
         />
 
         {encounter && (
           <div className={styles.handoffBar} style={{ marginTop: 18 }}>
-            <Button onClick={runValidation} busy={running} disabled={encounterLoading}>
+            <Button onClick={runValidation} busy={running} disabled={encounterLoading || evidence.loading || acknowledging}>
               {validation ? <RefreshCw size={16} aria-hidden="true" /> : <Play size={16} aria-hidden="true" />}
               {validation ? 'Revalidate encounter' : 'Run claim validation'}
             </Button>
@@ -378,7 +362,7 @@ export function ValidationWorkbench() {
                 <strong>Pending coding review ({pendingSuggestions.length})</strong>
                 <p>
                   Unreviewed suggestions or modifiers remain on this encounter. Complete review in{' '}
-                  <Link className={styles.linkInline} href={`/review?encounterId=${selectedId}`}>Code review</Link>{' '}
+                  {user.role === 'ADMIN' ? <Link className={styles.linkInline} href={`/review?encounterId=${selectedId}`}>Code review</Link> : 'Code review'}{' '}
                   before validation can advance the encounter to <code>VALIDATED</code>.
                 </p>
               </div>
@@ -415,12 +399,13 @@ export function ValidationWorkbench() {
         </Card>
       )}
 
-      {selectedId && !validation && !running && (
+      <FetchState query={evidence}/>
+      {selectedId && evidence.data && !validation && !running && (
         <Card className="full">
           <EmptyState
             icon={ShieldAlert}
-            title="No validation run loaded in this session"
-            description="The backend exposes POST /validation/process-encounter to execute validation (no read-only run-history endpoint is available). Run claim validation to inspect current checks and ML evidence."
+            title="No complete validation run"
+            description={cachedRecord.staleReason || 'Run claim validation to inspect current checks and ML evidence.'}
             action={encounter ? <Button onClick={runValidation} busy={running}><Play size={16} aria-hidden="true" /> Run claim validation</Button> : undefined}
           />
         </Card>

@@ -121,6 +121,34 @@ async function finish(encounterId, runId, actor, prediction) {
     let encounterStatus = current.encounterStatus;
     const lifecycleUpdated = eligible && !reviewRequired && encounterStatus === 'CODING_IN_PROGRESS';
     if (lifecycleUpdated) encounterStatus = (await markValidated(encounterId, actor, { tx })).status;
+    return outcome(run, evidence, estimate, encounterStatus, lifecycleUpdated);
+  });
+}
+
+// Reuse the public projection. Never send the stored snapshot, reviewer ID or
+// model inputs. Read rules, coding, prices and the latest run in one snapshot.
+function latestEvidence(encounterId) {
+  return transaction(async tx => {
+    const current = await loadCurrentValidationSnapshot(tx, encounterId);
+    const run = await getLatestValidationRun(tx, encounterId);
+    if (!run) return { outcome: null, staleReason: null };
+    const parsed = evidenceSchema.safeParse(run.mlEvidence);
+    if (!parsed.success || !run.results.length) {
+      return { outcome: null, staleReason: 'Incomplete validation evidence. Run validation again.' };
+    }
+    const { indicators, estimate } = await context(tx, current);
+    const stale = run.snapshotHash !== current.snapshotHash || !sameIndicators(parsed.data.indicators, indicators);
+    return {
+      outcome: outcome(run, parsed.data, stale ? null : estimate, current.encounterStatus, false),
+      staleReason: stale ? 'Validation inputs changed.' : null,
+      savedAt: run.createdAt,
+    };
+  });
+}
+
+function outcome(run, evidence, estimate, encounterStatus, lifecycleUpdated) {
+    const runId = run.id;
+    const reviewRequired = needsReview(evidence);
     const warnings = [];
     if (evidence.mode === 'RULE_ONLY') warnings.push({
       code: 'RULE_ONLY', reason: evidence.compatibility.reason,
@@ -146,7 +174,6 @@ async function finish(encounterId, runId, actor, prediction) {
       reviewRequired, reviewed: evidence.reviewedBy !== null, warnings,
       financialEstimate: estimate, encounterStatus, lifecycleUpdated,
     };
-  });
 }
 
 async function processEncounter({ encounterId, placeOfService, reviewRunId }, actor) {
@@ -157,4 +184,4 @@ async function processEncounter({ encounterId, placeOfService, reviewRunId }, ac
   return finish(encounterId, reviewRunId, actor);
 }
 
-module.exports = { processEncounter };
+module.exports = { processEncounter, latestEvidence };

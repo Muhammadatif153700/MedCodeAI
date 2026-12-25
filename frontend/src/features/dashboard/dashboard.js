@@ -7,6 +7,13 @@ import { PageHeader, ContextDrawer } from '@/components/layout/workbench';
 import { BentoGrid, Card, EmptyState, ErrorState, Skeleton, StatCard, StatusBadge } from '@/components/ui/surfaces';
 import { roleLabels } from '@/lib/navigation';
 import { useAuth } from '@/context/auth-context';
+import { routeFor } from '@/lib/navigation';
+
+const destinations = {
+  REVIEW_ACCOUNTS:'/users', VIEW_AUDIT_LOGS:'/audit-logs', MANAGE_PAYERS:'/payers',
+  FOLLOW_UP_CLAIMS:'/follow-up', VALIDATE_ENCOUNTER:'/validation', ESTIMATE_REIMBURSEMENT:'/reimbursement',
+  ANALYZE_RECORD:'/coding', REVIEW_SUGGESTIONS:'/review', VIEW_REPORTS:'/reports', OPEN_CHAT:'/chat',
+};
 
 const value = (object, key) => object?.[key] ?? object?.data?.[key];
 const mapEntries = object => Object.entries(object || {}).map(([name, count]) => ({ name, count }));
@@ -27,7 +34,10 @@ export function Dashboard() {
     <PageHeader title="Dashboard" description={`${roleLabels[user.role]} · live API-backed activity`}>
       <ContextDrawer title="Quick actions">
         <p className="muted">Actions available to your role.</p>
-        <div className="stack-actions"><Link className="button button-secondary" href="/reports">Open reports</Link><Link className="button button-secondary" href="/chat">Ask the assistant</Link></div>
+        <div className="stack-actions">{summary.data.quickActions?.map(action=>{
+          const route = routeFor(destinations[action] || '');
+          return route?.roles.includes(user.role) && <Link key={action} className="button button-secondary" href={route.href}>{route.title}</Link>;
+        })}</div>
       </ContextDrawer>
     </PageHeader>
     <BentoGrid>
@@ -39,7 +49,11 @@ export function Dashboard() {
       {value(summary.data, 'claimsRequiringFollowUp') !== undefined && <StatCard label="Claims needing follow-up" value={value(summary.data, 'claimsRequiringFollowUp')} icon={Activity} />}
       <Card className="wide"><h2>Encounter status</h2>{encounterStatus.length ? <div className="status-list">{encounterStatus.map(item => <div key={item.name}><span>{item.name}</span><strong>{item.count}</strong></div>)}</div> : <EmptyState title="No encounter status" description="The API has not returned status data for this range." />}</Card>
       {claimStatus.length > 0 && <Card className="wide"><h2>Claim status</h2><div className="status-list">{claimStatus.map(item => <div key={item.name}><span>{item.name}</span><strong>{item.count}</strong></div>)}</div></Card>}
-      <Card className="full"><h2>Recent activity</h2>{analyses.length ? <div className="activity-list">{analyses.map(item => <div key={item.id}><Activity size={16}/><span className="numeric">{item.id}</span><StatusBadge tone={item.status === 'COMPLETED' ? 'success' : 'warning'}>{item.status}</StatusBadge><time>{item.createdAt ? new Date(item.createdAt).toLocaleString() : '—'}</time></div>)}</div> : <EmptyState title="No recent activity" description="Activity will appear here as you work with synthetic encounters." />}</Card>
+      <Card className="full"><h2>Recent activity</h2>{analyses.length ? <div className="activity-list">{analyses.map(item => <div key={item.id}>
+        <Activity size={16}/><span className="numeric">Analysis #{item.id}</span>
+        <StatusBadge tone={item.status === 'ANALYZED' ? 'success' : item.status === 'FAILED' ? 'danger' : 'warning'}>{item.status}</StatusBadge>
+        <time>{item.createdAt ? new Date(item.createdAt).toLocaleString() : '—'}</time>
+      </div>)}</div> : <EmptyState title="No recent activity" description="Activity will appear here as you work with synthetic encounters." />}</Card>
     </BentoGrid>
   </>;
 }

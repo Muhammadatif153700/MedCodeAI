@@ -46,6 +46,7 @@ describe('OpenAPI Specification & Swagger UI (Phase 9E)', () => {
       ['get', '/encounters/{id}'],
       ['patch', '/encounters/{id}'],
       ['delete', '/encounters/{id}'],
+      ['get', '/validation/encounters/{id}/latest'],
     ];
 
     let totalOps = 0;

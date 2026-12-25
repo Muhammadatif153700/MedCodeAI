@@ -1,6 +1,6 @@
-# MedCodeAI - KAN-6 API Inventory & Contract (`47 Mounted Operations`)
+# MedCodeAI - KAN-6 API Inventory & Contract (`48 Mounted Operations`)
 
-> **Scope:** `backend/docs/openapi.yaml` covers the 32 verified KAN-4 operations. This document inventories 47 KAN-6 operations: 45 under `/api/v1/payers` for KAN-32–39 reference management and 2 under `/api/v1/validation`. See the [team checklist](team-integration-checklist.md) for the combined inventory.
+> **Scope:** `backend/docs/openapi.yaml` covers the 32 verified KAN-4 operations. This document inventories 48 KAN-6 operations: 45 under `/api/v1/payers` and 3 under `/api/v1/validation`. See the [team checklist](team-integration-checklist.md) for the combined inventory.
 
 ---
 
@@ -163,6 +163,7 @@ No schema change or explicit migration is needed. The existing validation snapsh
 | Method & Path | Required Roles | Notes |
 | :--- | :--- | :--- |
 | `POST /api/v1/validation/process-encounter` | `ADMIN`, `CODER`, `BILLING_SPECIALIST` | `encounterId`, optional matching `placeOfService`. Legacy `rawText` ignored. Structured compatibility and risk calls outside transactions, explicit `RULE_ONLY` and `UNAVAILABLE` fallback, scoped deterministic rows, transactional audits and freshness checks. `reviewRunId` acknowledges advisory evidence for billing/admin only. See [UC-20/21](./ml-service-contract.md#express-integration--uc-20-and-uc-21). |
+| `GET /api/v1/validation/encounters/:id/latest` | `ADMIN`, `CODER`, `BILLING_SPECIALIST` | Read the latest stored outcome and stale reason without running the models or updating the encounter. |
 | `POST /api/v1/validation/reimbursement-estimate` | `BILLING_SPECIALIST` | Zod (`payerId`, `planId?`, `placeOfService`, `serviceDate`, `geoArea?`, `items[]` with `code`, `codeType?`, `units?`). Deterministic decimal-safe itemized estimate; selects latest effective rate on/before service date; when multiple geographies apply and `geoArea` is omitted, returns explicit `AMBIGUOUS_GEOGRAPHY` / `ESTIMATE_INCOMPLETE` instead of guessing; emits `MISSING_RATE` warnings. |
 | `PATCH /api/v1/encounters/:id/close` | `ADMIN`, `BILLING_SPECIALIST` | Delegates to `closeEncounter()`; records `ENCOUNTER_UPDATED` audit. See [encounter-lifecycle-contract.md](./encounter-lifecycle-contract.md). |
 

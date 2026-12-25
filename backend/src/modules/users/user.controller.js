@@ -2,14 +2,17 @@ const HTTP_STATUS = require('../../constants/httpStatus');
 const asyncHandler = require('../../utils/asyncHandler');
 const { sendSuccess } = require('../../utils/ApiResponse');
 const UserService = require('./user.service');
+const { listUsersSchema } = require('./user.schemas');
 
 const listUsers = asyncHandler(async (req, res) => {
-  const { items, meta } = await UserService.listUsers(req.query);
+  // Express 5 exposes req.query through a getter. Use the transformed Zod
+  // values here, including false, rather than forwarding the raw strings.
+  const { items, meta } = await UserService.listUsers(listUsersSchema.query.parse(req.query));
   return sendSuccess(res, HTTP_STATUS.OK, items, meta);
 });
 
 const listPendingUsers = asyncHandler(async (req, res) => {
-  const { items, meta } = await UserService.listPendingUsers(req.query);
+  const { items, meta } = await UserService.listPendingUsers(listUsersSchema.query.parse(req.query));
   return sendSuccess(res, HTTP_STATUS.OK, items, meta);
 });
 

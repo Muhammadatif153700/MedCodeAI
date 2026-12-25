@@ -17,6 +17,7 @@ import { formatDate } from './helpers';
 import styles from './shared.module.css';
 
 function PayerPolicyDrawerContent({ payer, canReadRules }) {
+  const billing = useAuth().user.role === 'BILLING_SPECIALIST';
   const { data: plansData, loading: plansLoading, error: plansError } = useApiQuery(
     payer ? '/payers/plans' : null,
     payer ? { payerId: payer.id, page: 1, limit: 50 } : null,
@@ -105,8 +106,8 @@ function PayerPolicyDrawerContent({ payer, canReadRules }) {
       <h3><Wallet size={16} aria-hidden="true" /> Related workflows</h3>
       <div style={{ display: 'grid', gap: 6, fontSize: 13 }}>
         <Link href="/validation">Open Claim validation</Link>
-        <Link href="/libraries">Browse coding libraries</Link>
-        <Link href="/reimbursement">Estimate reimbursement (Billing)</Link>
+        {!billing && <Link href="/libraries">Browse coding libraries</Link>}
+        {billing && <Link href="/reimbursement">Estimate reimbursement</Link>}
       </div>
     </div>
   </>;
