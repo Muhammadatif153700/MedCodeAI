@@ -76,7 +76,7 @@ The following HTTP 200 examples come from the locally trained models on held-out
 ```json
 {
   "schema_version": "1.0",
-  "model_version": "synthetic-compatibility-v1",
+  "model_version": "synthetic-compatibility-v2",
   "findings": [{
     "issue_type": "MODIFIER_COMBINATION",
     "severity": "WARNING",
@@ -91,15 +91,15 @@ The following HTTP 200 examples come from the locally trained models on held-out
 ```json
 {
   "schema_version": "1.0",
-  "model_version": "synthetic-denial_risk-v1",
-  "denial_probability": 0.14379008719629646,
-  "risk_level": "LOW",
+  "model_version": "synthetic-denial_risk-v2",
+  "denial_probability": 0.14730734182574193,
+  "risk_level": "MEDIUM",
   "contributing_factors": ["MODIFIER_COMBINATION"],
   "recommended_actions": ["Verify approved modifiers against each service and applicable edits."]
 }
 ```
 
-Model versions come from pinned metadata. Compatibility permits 0–32 findings, severity `INFO`, `WARNING` or `ERROR`. The synthetic classifier emits up to eight `WARNING` findings. Risk returns a finite probability in [0,1] and up to eight distinct factors with corresponding actions. For `synthetic-denial_risk-v1`, `LOW` is below 0.16, `MEDIUM` is 0.16 to below 0.20, and `HIGH` starts at 0.20. The adapter reports up to three positive feature sensitivities; these may differ from compatibility findings. The service renders fixed advisory explanations/actions for predicted issue codes only:
+Model versions come from pinned metadata. Compatibility permits 0–32 findings, severity `INFO`, `WARNING` or `ERROR`. The synthetic classifier emits up to eight `WARNING` findings. Risk returns a finite probability in [0,1] and up to eight distinct factors with corresponding actions. For `synthetic-denial_risk-v2`, `LOW` is below 0.13, `MEDIUM` is 0.13 to below 0.25, and `HIGH` starts at 0.25. The adapter reports up to three positive feature sensitivities; these may differ from compatibility findings. The service renders fixed advisory explanations/actions for predicted issue codes only:
 
 `CODE_COMPATIBILITY`, `MISSING_MODIFIER`, `MODIFIER_COMBINATION`, `UNUSUAL_UNITS`, `DUPLICATE_SERVICE`, `AUTHORIZATION`, `DOCUMENTATION`, `RATE_COVERAGE`.
 

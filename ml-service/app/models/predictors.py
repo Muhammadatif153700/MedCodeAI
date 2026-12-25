@@ -17,13 +17,17 @@ def extract(features: dict) -> dict:
     claim = ReviewedClaim(schema_version="1.0", **features)
     lines = claim.procedures
     counts = Counter()
+    dx_groups = {dx[-3] if dx.startswith("SYN-") else dx[:3] for dx in claim.diagnoses}
     for dx in claim.diagnoses:
         counts[f"dx:{dx}"] += 1
         counts[f"dx_group:{dx[-3] if dx.startswith('SYN-') else dx[:3]}"] += 1
+    service_groups = []
     for line in lines:
         code = line.code
+        group = code[-3] if code.startswith("SYN-") else code[:2]
+        service_groups.append(group)
         counts[f"service:{code}"] += 1
-        counts[f"service_group:{code[-3] if code.startswith('SYN-') else code[:2]}"] += 1
+        counts[f"service_group:{group}"] += 1
         counts[f"type:{line.code_type}"] += 1
         if not line.modifiers:
             counts[f"unmodified:{code}"] += 1
@@ -34,6 +38,7 @@ def extract(features: dict) -> dict:
 
     units = [p.units for p in lines]
     identities = {(p.code, tuple(sorted(p.modifiers))) for p in lines}
+    mismatched = sum(group not in dx_groups for group in service_groups)
     return {
         **counts,
         "place": claim.place_of_service,
@@ -52,6 +57,19 @@ def extract(features: dict) -> dict:
         "review": int(claim.review_complete),
         "record": str(claim.has_medical_record),
         "rates": str(claim.rates_complete),
+        # Input-only interactions. Each is computed from reviewed fields, never labels.
+        "group_mismatch_count": mismatched,
+        "group_mismatch_any": int(mismatched > 0),
+        "group_match_count": len(lines) - mismatched,
+        "unmodified_sensitive_count": sum(
+            not p.modifiers and p.code.startswith("SYN-") and p.code[-1] in "34" for p in lines
+        ),
+        "cpt_units_over_5": sum(p.code_type == "CPT" and p.units > 5 for p in lines),
+        "hcpcs_units_over_3": sum(p.code_type == "HCPCS" and p.units > 3 for p in lines),
+        "sm_combo_lines": sum({"SM1", "SM2"} <= set(p.modifiers) for p in lines),
+        "auth_applicable": int(claim.plan_auth_required and (
+            claim.place_of_service == "22" or any(p.code_type == "HCPCS" for p in lines)
+        )),
     }
 
 
@@ -77,14 +95,17 @@ class CompatibilityPredictor:
 
 # Sensitivity groups are defined by input columns, never by generated targets.
 GROUPS = {
-    "CODE_COMPATIBILITY": ("dx:", "dx_group:", "service:", "service_group:", "type:", "diagnoses"),
+    "CODE_COMPATIBILITY": (
+        "dx:", "dx_group:", "service:", "service_group:", "type:", "diagnoses",
+        "group_match", "group_mismatch",
+    ),
     "MISSING_MODIFIER": ("unmodified",),
-    "MODIFIER_COMBINATION": ("modifier:", "modifier_count", "pattern:"),
-    "UNUSUAL_UNITS": ("units_",),
+    "MODIFIER_COMBINATION": ("modifier:", "modifier_count", "pattern:", "sm_combo"),
+    "UNUSUAL_UNITS": ("units_", "cpt_units_over_", "hcpcs_units_over_"),
     "DUPLICATE_SERVICE": ("repeated_lines",),
-    "AUTHORIZATION": ("authorization",),
-    "DOCUMENTATION": ("record=", "review"),
-    "RATE_COVERAGE": ("rates=",),
+    "AUTHORIZATION": ("authorization", "auth_applicable"),
+    "DOCUMENTATION": ("record", "review"),
+    "RATE_COVERAGE": ("rates",),
 }
 
 

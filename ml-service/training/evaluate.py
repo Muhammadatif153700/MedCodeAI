@@ -84,7 +84,7 @@ def display(x):
 def markdown(report):
     data = report["data"]
     lines = [
-        "# Synthetic academic evaluation — v1", "",
+        "# Synthetic academic evaluation — v2", "",
         "Generated claims only. These results measure reproduction of a simulator. "
         "They establish no clinical or payer performance and are separate from LLM coding evaluations.",
         "", f"Seed: {report['seed']}. Dataset SHA-256: `{report['dataset_sha256']}`.",
