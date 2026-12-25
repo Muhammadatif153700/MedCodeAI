@@ -10,8 +10,8 @@ import { Card, DataTable, EmptyState, ErrorState, Pagination, ReportPreview, Ske
 import { saveBlob } from '@/services/api';
 
 const rows = data => Array.isArray(data) ? data : data?.items || [];
-export function Reports() {
-  const { api } = useAuth(); const [page, setPage] = useState(1); const [selected, setSelected] = useState(null); const [encounterId, setEncounterId] = useState(''); const [busy, setBusy] = useState(''); const [error, setError] = useState(null);
+export function Reports({ initialEncounterId = '' }) {
+  const { api } = useAuth(); const [page, setPage] = useState(1); const [selected, setSelected] = useState(null); const [encounterId, setEncounterId] = useState(initialEncounterId); const [busy, setBusy] = useState(''); const [error, setError] = useState(null);
   const list = useApiQuery('/reports', { page, limit: 20 }); const detail = useApiQuery(selected ? `/reports/${selected}` : null);
   async function generate() { setBusy('generate'); setError(null); try { const result = await api(`/encounters/${encounterId}/reports`, { method: 'POST', body: {} }); setSelected(result.data?.report?.id); setEncounterId(''); list.reload(); } catch (err) { setError(err); } finally { setBusy(''); } }
   async function exportReport(print) { setBusy(print ? 'print' : 'export'); setError(null); try { const blob = await api(`/reports/${selected}/export`, { query: { print: String(print) }, binary: true }); saveBlob(blob, `medcodeai-report-${selected}.pdf`); detail.reload(); } catch (err) { setError(err); } finally { setBusy(''); } }
