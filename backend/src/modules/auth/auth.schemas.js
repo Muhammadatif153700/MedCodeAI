@@ -51,4 +51,5 @@ const loginSchema = {
 module.exports = {
   registerSchema,
   loginSchema,
+  logoutSchema: { body: z.object({}).strict().optional() },
 };

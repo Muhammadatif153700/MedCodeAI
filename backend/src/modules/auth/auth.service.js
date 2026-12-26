@@ -171,6 +171,16 @@ class AuthService {
       user: sanitizeAuthUser(user),
     };
   }
+
+  static async logout(userId, ipAddress) {
+    await AuditService.log({
+      userId,
+      action: AUDIT_ACTIONS.USER_LOGOUT,
+      entity: AUDIT_ENTITIES.USER,
+      entityId: userId,
+      ipAddress,
+    });
+  }
 }
 
 module.exports = AuthService;

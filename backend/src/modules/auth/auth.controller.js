@@ -28,8 +28,14 @@ const me = asyncHandler(async (req, res) => {
   return sendSuccess(res, HTTP_STATUS.OK, { user: req.user });
 });
 
+const logout = asyncHandler(async (req, res) => {
+  await AuthService.logout(req.user.id, req.ip);
+  return sendSuccess(res, HTTP_STATUS.OK, { loggedOut: true });
+});
+
 module.exports = {
   register,
   login,
   me,
+  logout,
 };

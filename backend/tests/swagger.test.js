@@ -8,7 +8,7 @@ const {
 } = require('../src/config/swagger');
 
 describe('OpenAPI Specification & Swagger UI (Phase 9E)', () => {
-  test('Loads backend/docs/openapi.yaml and covers all 32 KAN-4 endpoints without exposing sensitive fields', () => {
+  test('Loads backend/docs/openapi.yaml and covers the documented operations without exposing sensitive fields', () => {
     const validated = loadOpenApiSpec();
     expect(validated.openapi).toBe('3.0.3');
     expect(validated.info.title).toBe('MedCodeAI Backend API (KAN-4)');
@@ -18,6 +18,7 @@ describe('OpenAPI Specification & Swagger UI (Phase 9E)', () => {
       ['get', '/health/db'],
       ['post', '/auth/register'],
       ['post', '/auth/login'],
+      ['post', '/auth/logout'],
       ['get', '/auth/me'],
       ['get', '/profile'],
       ['patch', '/profile'],

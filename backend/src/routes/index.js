@@ -5,6 +5,9 @@ const ApiError = require('../utils/ApiError');
 const { sendSuccess } = require('../utils/ApiResponse');
 const asyncHandler = require('../utils/asyncHandler');
 const { checkDatabaseHealth } = require('../config/prisma');
+const { env } = require('../config/env');
+const { checkRedisHealth, getRedisState } = require('../config/redis');
+const codeMembership = require('../services/code-membership');
 const { authenticate } = require('../middleware/auth.middleware');
 const { authorize } = require('../middleware/rbac.middleware');
 const authRoutes = require('../modules/auth/auth.routes');
@@ -32,6 +35,42 @@ router.get('/health', (_req, res) => {
     status: 'ok',
   });
 });
+
+/**
+ * GET /api/v1/health/redis
+ * Redis readiness check. Returns 503 when Redis is configured (optional or
+ * required) but currently unreachable. Never exposes connection details.
+ */
+router.get(
+  '/health/redis',
+  asyncHandler(async (_req, res, next) => {
+    const health = await checkRedisHealth();
+    if (health.status === 'unavailable') {
+      return next(
+        new ApiError(
+          HTTP_STATUS.SERVICE_UNAVAILABLE,
+          'REDIS_UNAVAILABLE',
+          'Redis service is currently unavailable'
+        )
+      );
+    }
+    return sendSuccess(res, HTTP_STATUS.OK, { redis: health.status, mode: env.REDIS_MODE });
+  })
+);
+
+/**
+ * GET /api/v1/health/bloom
+ * Aggregate Bloom filter metadata only (counts, parameters, freshness).
+ */
+router.get(
+  '/health/bloom',
+  asyncHandler(async (_req, res) => {
+    return sendSuccess(res, HTTP_STATUS.OK, {
+      namespaces: await codeMembership.getBloomStatus(),
+      redis: getRedisState(),
+    });
+  })
+);
 
 /**
  * GET /api/v1/health/db

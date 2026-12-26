@@ -2,6 +2,7 @@ import '@fontsource-variable/inter/index.css';
 import './globals.css';
 import { AuthProvider } from '@/context/auth-context';
 import { ToastProvider } from '@/context/toast-context';
+import { StoreProvider } from '@/store/provider';
 
 export const metadata = {
   title: { default: 'MedCodeAI', template: '%s · MedCodeAI' },
@@ -13,6 +14,6 @@ const theme = `try{const t=localStorage.getItem('medcode-theme');if(['light','da
 export default function RootLayout({ children }) {
   return <html lang="en" suppressHydrationWarning>
     <head><script dangerouslySetInnerHTML={{ __html: theme }} /></head>
-    <body><AuthProvider><ToastProvider>{children}</ToastProvider></AuthProvider></body>
+    <body><StoreProvider><AuthProvider><ToastProvider>{children}</ToastProvider></AuthProvider></StoreProvider></body>
   </html>;
 }

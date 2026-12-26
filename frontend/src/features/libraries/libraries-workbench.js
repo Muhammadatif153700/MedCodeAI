@@ -1,10 +1,11 @@
 'use client';
 
-import { useState } from 'react';
 import Link from 'next/link';
+import { useDispatch, useSelector } from 'react-redux';
 import { BookOpen, Info } from 'lucide-react';
 import { useAuth } from '@/context/auth-context';
 import { useApiQuery } from '@/hooks/use-api-query';
+import { selectLibraryTab, setLibraryTab } from '@/store/libraries-slice';
 import { ContextDrawer, PageHeader } from '@/components/layout/workbench';
 import { Tabs } from '@/components/ui/controls';
 import { BentoGrid, Card } from '@/components/ui/surfaces';
@@ -15,7 +16,8 @@ import styles from '@/features/payers/shared.module.css';
 export function LibrariesWorkbench() {
   const { user } = useAuth();
   const isAdmin = user?.role === 'ADMIN';
-  const [tab, setTab] = useState('icd10');
+  const dispatch = useDispatch();
+  const tab = useSelector(selectLibraryTab);
 
   const { data: payerLookup } = useApiQuery(isAdmin ? '/payers' : null, isAdmin ? { page: 1, limit: 100 } : null);
   const payerOptions = Array.isArray(payerLookup) ? payerLookup : [];
@@ -27,6 +29,7 @@ export function LibrariesWorkbench() {
       content: (
         <CodeLibraryPanel
           endpoint="/payers/icd10"
+          catalogKey="icd10"
           label="ICD-10-CM codes"
           codePlaceholder="e.g. J06.9"
           descriptionHint="Diagnosis codes validated against AI coding suggestions."
@@ -39,6 +42,7 @@ export function LibrariesWorkbench() {
       content: (
         <CodeLibraryPanel
           endpoint="/payers/cpt"
+          catalogKey="cpt"
           label="CPT codes"
           codePlaceholder="e.g. 99213"
           descriptionHint="Current Procedural Terminology codes used in coding, claim edits, and rate schedules."
@@ -51,6 +55,7 @@ export function LibrariesWorkbench() {
       content: (
         <CodeLibraryPanel
           endpoint="/payers/hcpcs"
+          catalogKey="hcpcs"
           label="HCPCS codes"
           codePlaceholder="e.g. G0438"
           descriptionHint="Level II procedure, supply, and service codes."
@@ -63,6 +68,7 @@ export function LibrariesWorkbench() {
       content: (
         <CodeLibraryPanel
           endpoint="/payers/modifiers"
+          catalogKey="modifiers"
           label="Modifiers"
           codePlaceholder="e.g. 25"
           descriptionHint="Procedure modifiers referenced by coding review and REQUIRE_MODIFIER edits."
@@ -110,7 +116,7 @@ export function LibrariesWorkbench() {
 
     <BentoGrid>
       <Card className="full">
-        <Tabs label="Coding library catalogs" items={tabItems} value={tab} onChange={setTab} />
+        <Tabs label="Coding library catalogs" items={tabItems} value={tab} onChange={value => dispatch(setLibraryTab(value))} />
       </Card>
     </BentoGrid>
   </>;

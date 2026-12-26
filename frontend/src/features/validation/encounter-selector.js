@@ -1,8 +1,11 @@
 'use client';
 
 import { useState } from 'react';
+import { useDispatch, useSelector } from 'react-redux';
 import { RefreshCw, CalendarDays } from 'lucide-react';
 import { useApiQuery } from '@/hooks/use-api-query';
+import { selectEncounterListStatus, setEncounterListStatus } from '@/store/workspace-slice';
+import { selectSelectedEncounterId } from '@/store/workflow-slice';
 import { Button, Filter, Input, Select } from '@/components/ui/controls';
 import { ErrorState, Skeleton, StatusBadge } from '@/components/ui/surfaces';
 import {
@@ -32,7 +35,9 @@ export function EncounterSelector({
   onReloadEncounter,
   title = 'Select encounter',
 }) {
-  const [statusFilter, setStatusFilter] = useState('');
+  const dispatch = useDispatch();
+  const statusFilter = useSelector(selectEncounterListStatus);
+  const recentId = useSelector(selectSelectedEncounterId);
   const [manualId, setManualId] = useState('');
   const [manualError, setManualError] = useState('');
 
@@ -61,6 +66,9 @@ export function EncounterSelector({
         <p>Choose an encounter from the list or load one by ID from coding review.</p>
       </div>
       <div className={styles.rowActions}>
+        {!selectedId && recentId && (
+          <Button variant="secondary" onClick={() => onSelect(recentId)}>Resume encounter #{recentId}</Button>
+        )}
         <Button variant="secondary" onClick={() => { reloadList(); onReloadEncounter?.(); }}>
           <RefreshCw size={15} aria-hidden="true" /> Refresh
         </Button>
@@ -72,7 +80,7 @@ export function EncounterSelector({
         <Filter
           label="Status filter"
           value={statusFilter}
-          onChange={setStatusFilter}
+          onChange={value => dispatch(setEncounterListStatus(value))}
           options={STATUS_OPTIONS}
         />
       </div>

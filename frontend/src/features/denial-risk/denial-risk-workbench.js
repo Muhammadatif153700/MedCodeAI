@@ -21,6 +21,7 @@ import {
 import { useAuth } from '@/context/auth-context';
 import { useToast } from '@/context/toast-context';
 import { useApiQuery } from '@/hooks/use-api-query';
+import { useWorkflowEncounter } from '@/store/hooks';
 import { ContextDrawer, PageHeader } from '@/components/layout/workbench';
 import { Button } from '@/components/ui/controls';
 import {
@@ -51,6 +52,7 @@ export function DenialRiskWorkbench() {
   const searchParams = useSearchParams();
 
   const selectedId = parsePositiveInt(searchParams.get('encounterId'));
+  const selectEncounter = useWorkflowEncounter(selectedId);
   const [running, setRunning] = useState(false);
   const [runError, setRunError] = useState('');
   const [ackOpen, setAckOpen] = useState(false);
@@ -96,6 +98,7 @@ export function DenialRiskWorkbench() {
 
   function handleSelectEncounter(nextId) {
     setRunError('');
+    selectEncounter(nextId);
     router.replace(nextId ? `/denial-risk?encounterId=${nextId}` : '/denial-risk', { scroll: false });
   }
 

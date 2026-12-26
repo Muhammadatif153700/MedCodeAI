@@ -7,7 +7,7 @@ The shared Next.js workspace is in `frontend/`. See the [frontend development gu
 
 ## Frontend team quick start
 
-Use **synthetic data only**. Start with the [Windows setup guide](docs/frontend-team-setup.md), [API contract](docs/frontend-api-contract.md) and [acceptance walkthrough](docs/final-fullstack-verification.md). The API exposes 113 operations; Swagger covers a subset. CRUD, auth, dashboard and reference screens run without Python or a Groq key.
+Use **synthetic data only**. Start with the [Windows setup guide](docs/frontend-team-setup.md), [API contract](docs/frontend-api-contract.md) and [acceptance walkthrough](docs/final-fullstack-verification.md). The API exposes 117 operations; Swagger covers a subset. CRUD, auth, dashboard and reference screens run without Python or a Groq key.
 
 ```powershell
 git clone --branch dev https://github.com/Muhammadatif153700/MedCodeAI.git
@@ -19,6 +19,24 @@ node backend/scripts/start-dev.js
 ```
 
 For pre-merge verification use the local integration checkout. The setup script never migrates or seeds. The server checks `http://127.0.0.1:5000/api/v1/health` and `/api/v1/health/db`. Press Enter to stop. See the guide for opt-in `--ml` and `--groq` flags, model approval and synthetic fixtures.
+
+In a second terminal, run `npm ci` and `npm run dev` from `frontend/`, then open `http://localhost:3000`. The single-instance environment template explicitly sets `REDIS_MODE=disabled`. For local Redis, start a loopback Redis service and set `REDIS_MODE=optional` and `REDIS_URL` in `backend/.env` before starting the API.
+
+## Load-balanced local setup
+
+With Docker Compose v2, configure the **same approved synthetic-data Neon database** and JWT settings in the git-ignored `backend/.env`. Include `http://localhost:3000` in `CORS_ORIGINS`. From the repository root:
+
+```powershell
+docker compose up --build
+docker compose ps
+```
+
+Open `http://localhost:3000` for the workspace. The browser calls Nginx at `http://localhost:8088/api/v1`, and Nginx distributes traffic across two private Express instances. Both share Redis, Neon PostgreSQL, and the `medical-records` volume. Compose starts no claim polling worker. Stop the stack with `docker compose down` to retain its volumes. Leave ports 3000 and 8088 available or use the [Windows verification setup](docs/required-technologies-verification.md#windows-verification-without-docker) with separate ports.
+
+See the [Phase 11 technology verification](docs/required-technologies-verification.md) for environment variables, local Redis without Docker, evidence, and live demonstration steps.
+
+See [final application acceptance](docs/final-requirements-compliance.md) for the live workflow, Deliverable 2 and ticket traceability, and remaining deployment requirements.
+See [submission preparation](docs/submission-preparation.md) for the final gap classifications and exact archive manifests.
 
 ## Backend command reference
 
@@ -67,7 +85,7 @@ For pre-merge verification use the local integration checkout. The setup script 
 8. API Documentation & Postman (`Phase 9E`):
    - Swagger UI (dev/test): `http://localhost:5000/api-docs` (`GET /api-docs/openapi.json`)
    - OpenAPI 3.0.3 spec: `backend/docs/openapi.yaml` (`npm run docs:validate`)
-   - Registered HTTP operations: **112** under `/api/v1` (33 shared/KAN-4, 11 KAN-5, 47 KAN-6, 13 claims/reports, 5 chat, 3 dashboard). OpenAPI remains scoped to the 32 verified KAN-4 operations.
+   - Registered HTTP operations: **117** under `/api/v1`. OpenAPI documents a subset.
    - [Chat, dashboard, automatic follow-up and audit contracts](./docs/phase5-api.md): role permissions, response examples and configuration. The development mock-payer worker runs separately and is disabled by default. Dashboard risk counts require the Phase 3 validation schema.
    - Postman Collection & Env: `postman/MedCodeAI-KAN4.postman_collection.json`, `postman/MedCodeAI-Local.postman_environment.json`, `postman/MedCodeAI-KAN7.postman_collection.json`
    - Demonstration, CI & Teammate Guides: [docs/kan4-demonstration-guide.md](./docs/kan4-demonstration-guide.md), [docs/kan4-api-quick-reference.md](./docs/kan4-api-quick-reference.md), [docs/kan6-api-contract.md](./docs/kan6-api-contract.md), [docs/kan7-handover.md](./docs/kan7-handover.md), [docs/ci-cd-guide.md](./docs/ci-cd-guide.md), [docs/team-integration-checklist.md](./docs/team-integration-checklist.md), [docs/kan4-final-verification-report.md](./docs/kan4-final-verification-report.md), [docs/kan4-final-handover.md](./docs/kan4-final-handover.md), [docs/kan6-compatibility-repair.md](./docs/kan6-compatibility-repair.md), [docs/dependency-security-remediation.md](./docs/dependency-security-remediation.md), [docs/validation-freshness-review.md](./docs/validation-freshness-review.md)

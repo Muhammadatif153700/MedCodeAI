@@ -324,6 +324,23 @@ describe('Authentication Endpoints — Registration, Login & /me (Phase 6 / KAN-
     });
   });
 
+  test('sign-out does not confirm an audit entry when persistence fails', async () => {
+    const { signAccessToken } = require('../src/modules/auth/jwt.util');
+    prisma.user.findUnique.mockResolvedValueOnce({
+      id: 4,
+      roleId: 3,
+      isActive: true,
+      accountStatus: 'APPROVED',
+      tokenVersion: 0,
+      role: { id: 3, name: 'CODER' },
+    });
+    prisma.auditLog.create.mockRejectedValueOnce(new Error('write failed'));
+    const res = await request(app).post('/api/v1/auth/logout')
+      .set('Authorization', `Bearer ${signAccessToken({ userId: 4 })}`);
+    expect(res.status).toBe(500);
+    expect(res.body.error.code).toBe('AUDIT_LOG_FAILED');
+  });
+
   describe('GET /api/v1/auth/me', () => {
     test('45 & 46. Returns safe req.user when authenticated and 401 when unauthenticated', async () => {
       const unauth = await request(app).get('/api/v1/auth/me');

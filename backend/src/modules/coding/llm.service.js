@@ -13,7 +13,11 @@ const code = z.object({
 const resultSchema = z.object({
   clinical: z.object({
     diagnoses: z.array(z.string()).max(30),
+    symptoms: z.array(z.string().max(500)).max(30).optional(),
     procedures: z.array(z.string()).max(30),
+    services: z.array(z.string().max(500)).max(30).optional(),
+    durations: z.array(z.string().max(500)).max(30).optional(),
+    terminology: z.array(z.string().max(500)).max(30).optional(),
     medications: z.array(z.string()).max(30),
     summary: z.string().max(4000),
   }).strict(),
@@ -26,7 +30,8 @@ const SYSTEM_PROMPT = [
   'You are an assistant to a certified medical coder working with synthetic clinical notes.',
   'Extract only facts explicitly present in the note. Do not invent clinical findings, codes or modifiers.',
   'Return JSON ONLY with exactly these keys:',
-  'clinical: {diagnoses:string[], procedures:string[], medications:string[], summary:string},',
+  'clinical: {diagnoses:string[], symptoms:string[], procedures:string[], services:string[], durations:string[], terminology:string[], medications:string[], summary:string},',
+  'List documented durations with what each duration refers to; quote clinical terminology as written. Use empty arrays when a category is not documented.',
   'icd10, cpt, hcpcs: arrays of {code,description,supportingText,reason,units,modifiers}.',
   'For icd10 omit modifiers. Use ICD-10-CM for diagnoses; CPT or HCPCS for services.',
   'SupportingText must quote relevant text directly from the clinical note.',
@@ -47,7 +52,8 @@ const baseCode = {
 };
 const procedureCode = obj({ ...baseCode, modifiers: arr(str(10, 1), 4) });
 const localSchema = obj({
-  clinical: obj({ diagnoses: arr({type:'string'},30), procedures: arr({type:'string'},30),
+  clinical: obj({ diagnoses: arr({type:'string'},30), symptoms: arr(str(500),30), procedures: arr({type:'string'},30),
+    services: arr(str(500),30), durations: arr(str(500),30), terminology: arr(str(500),30),
     medications: arr({type:'string'},30), summary: str(4000) }),
   icd10: arr(obj(baseCode),30), cpt: arr(procedureCode,30), hcpcs: arr(procedureCode,30),
 });

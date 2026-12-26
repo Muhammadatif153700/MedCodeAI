@@ -32,7 +32,7 @@ Retry with `{"retryMessageId":41}` at the same endpoint (`200`). A successful re
 
 Use synthetic or de-identified questions only. Chat text is stored in PostgreSQL. Each question is evaluated independently. Local retrieval uses exact codes or description keywords (up to three hits per library), payer names for prior authorization, or procedure pairs for edits (up to four rules effective today UTC). The provider receives a fixed intent, optional code family, and indexed categories, flags and allowed rule outcomes. It selects up to four references and a guidance option. The server renders descriptions, policy conditions and synthetic labels locally. No transcript, raw reference strings, record, patient data, credentials in prompts, arbitrary model prose, SQL execution or claim actions enter this flow. Confirm coverage with the payer.
 
-**Configuration:** `CHAT_RATE_LIMIT_MAX` defaults to 20 writes/minute per authenticated user per process. `CHAT_LLM_TIMEOUT_MS` defaults to 30000. Chat reuses the coding provider; credentials are optional at startup. Unavailable, unconfigured, timed-out and invalid responses yield `FALLBACK`.
+**Configuration:** `CHAT_RATE_LIMIT_MAX` defaults to 20 writes/minute per authenticated user. The counter is shared across Redis-backed API instances and is local in single-instance mode without Redis. `CHAT_LLM_TIMEOUT_MS` defaults to 30000. Chat reuses the coding provider; credentials are optional at startup. Unavailable, unconfigured, timed-out and invalid provider responses yield `FALLBACK`.
 
 | `MEDCODE_LLM_PROVIDER` | Settings |
 | --- | --- |

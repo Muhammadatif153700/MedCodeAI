@@ -6,6 +6,7 @@ const {
   validatePayerRuleConfig,
   CLAIM_EDIT_SUPPORTED_ACTIONS,
 } = require('../validation/validation.rules');
+const codeMembership = require('../../services/code-membership');
 
 const SERIALIZABLE_TX = { isolationLevel: 'Serializable' };
 
@@ -648,6 +649,20 @@ async function listCodes(kind, rawQuery, query) {
 async function getCode(kind, code) {
   const config = CODE_LIBRARIES[kind];
   const normalized = normalizeCode(code);
+
+  // A negative hint uses an index-only eligible existence query instead of
+  // fetching the description. Redis cannot prove freshness against a commit
+  // made during an outage or by an out-of-band catalog importer.
+  if (codeMembership.isBloomKind(kind)) {
+    const membership = await codeMembership.possiblyHas(kind, normalized);
+    if (membership.fresh && membership.decision === 'definitely-absent') {
+      const exists = await prisma[config.model].findUnique({
+        where: { code: normalized }, select: { code: true },
+      });
+      if (!exists) throw notFound(config.notFoundCode, `${config.label} code not found.`);
+    }
+  }
+
   const row = await prisma[config.model].findUnique({ where: { code: normalized } });
   if (!row) throw notFound(config.notFoundCode, `${config.label} code not found.`);
   return row;
@@ -656,13 +671,16 @@ async function getCode(kind, code) {
 async function createCode(kind, data, actor) {
   const config = CODE_LIBRARIES[kind];
   try {
-    return await transaction(async (tx) => {
-      const created = await tx[config.model].create({
+    const created = await transaction(async (tx) => {
+      const row = await tx[config.model].create({
         data: { code: normalizeCode(data.code), description: data.description },
       });
       await audit(tx, actor, AUDIT_ACTIONS.CODE_LIBRARY_UPDATED, AUDIT_ENTITIES.CODE_LIBRARY, null);
-      return created;
+      return row;
     });
+    // Publish the new advisory snapshot after the transaction commits.
+    if (codeMembership.isBloomKind(kind)) await codeMembership.onCatalogChanged(kind);
+    return created;
   } catch (error) {
     throw mapPrismaError(error, {
       duplicateCode: 'DUPLICATE_CODE',
@@ -697,17 +715,19 @@ async function deleteCode(kind, code, actor) {
   const config = CODE_LIBRARIES[kind];
   const normalized = normalizeCode(code);
   try {
-    return await transaction(async (tx) => {
+    const deleted = await transaction(async (tx) => {
       const existing = await tx[config.model].findUnique({ where: { code: normalized } });
       if (!existing) throw notFound(config.notFoundCode, `${config.label} code not found.`);
       const counts = await config.referenceChecks(tx, normalized);
       if (counts.some((count) => count > 0)) {
         throw conflict(config.inUseCode, config.inUseMessage);
       }
-      const deleted = await tx[config.model].delete({ where: { code: normalized } });
+      const row = await tx[config.model].delete({ where: { code: normalized } });
       await audit(tx, actor, AUDIT_ACTIONS.CODE_LIBRARY_UPDATED, AUDIT_ENTITIES.CODE_LIBRARY, null);
-      return deleted;
+      return row;
     });
+    if (codeMembership.isBloomKind(kind)) await codeMembership.onCatalogChanged(kind);
+    return deleted;
   } catch (error) {
     throw mapPrismaError(error, {
       inUseCode: config.inUseCode,
