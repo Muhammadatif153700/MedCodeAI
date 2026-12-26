@@ -1,6 +1,6 @@
 # Frontend API contract
 
-**Base:** `http://127.0.0.1:5000/api/v1`. All paths below are relative to this URL. Use synthetic data only. The [mounted routers](../backend/src/routes/index.js) register **116 operations**: 54 GET, 26 POST, 23 PATCH, 13 DELETE. This excludes automatic HEAD/OPTIONS, the upload body parser, Swagger and the private Python API. [The contract test](../backend/tests/teamHandover.test.js) compares each method and path with Express. Inputs, permissions and result fields below come from the corresponding [modules](../backend/src/modules).
+**Base:** `http://127.0.0.1:5000/api/v1`. All paths below are relative to this URL. Use synthetic data only. The [mounted routers](../backend/src/routes/index.js) register **117 operations**: 54 GET, 27 POST, 23 PATCH, 13 DELETE. This excludes automatic HEAD/OPTIONS, the upload body parser, Swagger and the private Python API. [The contract test](../backend/tests/teamHandover.test.js) compares each method and path with Express. Inputs, permissions and result fields below come from the corresponding [modules](../backend/src/modules).
 
 ## Client conventions
 
@@ -19,12 +19,13 @@
 | `GET /health/bloom` | Public | — | `{namespaces,redis}` filter metadata (counts, params, freshness) |
 | `POST /auth/register` | Public | name, email, password | 201 `{user}` pending approval |
 | `POST /auth/login` | Public | email, password | `{token,user}` |
+| `POST /auth/logout` | Self | — | `{loggedOut:true}` after recording `USER_LOGOUT` for the authenticated actor |
 | `GET /auth/me` | Self | — | `{user}` authenticated identity |
 | `GET /profile` | Self | — | `{user}` profile |
 | `PATCH /profile` | Self | partial name, email | `{user}` |
 | `PATCH /profile/password` | Self | currentPassword, newPassword | `{passwordChanged:true}`; sign in again |
 
-Name 2–100 characters, email ≤255. New passwords 8–72 characters, ≤72 UTF-8 bytes. Registration takes no role or approval fields. Use client-side logout; there is no refresh endpoint.
+Name 2–100 characters, email ≤255. New passwords 8–72 characters, ≤72 UTF-8 bytes. Registration takes no role or approval fields. Sign-out clears the browser session even if the audit request fails. It does not revoke an already copied bearer token. There is no refresh endpoint.
 
 ## User administration
 

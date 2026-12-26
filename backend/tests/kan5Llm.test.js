@@ -80,6 +80,9 @@ test('Groq GPT-OSS uses strict schema without changing other providers', async()
     const schema=format.json_schema.schema;
     expect(schema.required).toEqual(['clinical','icd10','cpt','hcpcs']);
     expect(schema.additionalProperties).toBe(false);
+    expect(schema.properties.clinical.required).toEqual(
+      expect.arrayContaining(['symptoms', 'services', 'durations', 'terminology'])
+    );
     expect(schema.properties.icd10.items.required).not.toContain('modifiers');
     expect(schema.properties.cpt.items.required).toContain('modifiers');
     expect(schema.properties.cpt.items.properties.evidenceIndex).toEqual({type:'integer'});
@@ -87,9 +90,16 @@ test('Groq GPT-OSS uses strict schema without changing other providers', async()
     expect(schema.properties.cpt.items.required).toContain('evidenceIndex');
     expect(JSON.stringify(schema)).not.toContain('Synthetic note');
     const raw=structuredClone(sample);
+    Object.assign(raw.clinical, {
+      symptoms: ['knee pain'],
+      services: ['radiograph'],
+      durations: ['pain for three days'],
+      terminology: ['ROM'],
+    });
     raw.cpt=[{code:'12345',description:'Synthetic procedure',reason:'Documented',units:1,modifiers:[],evidenceIndex:2}];
     global.fetch.mockResolvedValueOnce({ok:true,json:async()=>({choices:[{message:{content:JSON.stringify(raw)}}]})});
-    const grounded=await analyze('Synthetic note. Procedure performed.');
+    const grounded=await analyze('Synthetic note. Procedure performed. Radiograph completed. Knee pain for three days; ROM documented.');
+    expect(grounded.output.clinical).toEqual(raw.clinical);
     expect(grounded.output.cpt[0].supportingText).toBe('Procedure performed.');
     expect(grounded.output.cpt[0]).not.toHaveProperty('evidenceIndex');
     raw.cpt[0].evidenceIndex=9;

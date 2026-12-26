@@ -23,6 +23,21 @@ export function AuthProvider({ children }) {
     setState({ user: null, notice });
   }, [dispatch]);
 
+  const signOut = useCallback(async () => {
+    const token = active.current?.token;
+    logout();
+    if (!token) return;
+    const attempt = generation.current;
+    // This request runs independently of the session requests just cancelled.
+    try {
+      await request('/auth/logout', { method: 'POST', token });
+    } catch {
+      if (attempt === generation.current) {
+        setState({ user: null, notice: 'Signed out. The server did not confirm the audit entry.' });
+      }
+    }
+  }, [logout]);
+
   const login = useCallback(async credentials => {
     const attempt = ++generation.current;
     const { data } = await signIn(credentials);
@@ -58,7 +73,7 @@ export function AuthProvider({ children }) {
     }
   }, [logout]);
 
-  return <AuthContext.Provider value={{ ...state, login, logout, api }}>{children}</AuthContext.Provider>;
+  return <AuthContext.Provider value={{ ...state, login, logout, signOut, api }}>{children}</AuthContext.Provider>;
 }
 
 export const useAuth = () => useContext(AuthContext);

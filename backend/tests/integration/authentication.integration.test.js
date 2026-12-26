@@ -24,6 +24,24 @@ describe('Integration: Authentication & JWT (Real PostgreSQL)', () => {
     await disconnectPrisma();
   });
 
+  test('explicit sign-out persists the authenticated actor and rejects anonymous or spoofed requests', async () => {
+    const { user, password } = await createSyntheticUser(tracker, 'CODER');
+    const login = await loginUser(user.email, password);
+    expect(login.status).toBe(200);
+    const signOut = () => request(app).post('/api/v1/auth/logout');
+    const bearer = `Bearer ${login.body.data.token}`;
+
+    await signOut().expect(401);
+    await signOut().set('Authorization', bearer).send({ userId: user.id }).expect(400);
+    expect(await prisma.auditLog.count({ where: { userId: user.id, action: 'USER_LOGOUT' } })).toBe(0);
+
+    const res = await signOut().set('Authorization', bearer).expect(200);
+    expect(res.body.data).toEqual({ loggedOut: true });
+    const rows = await prisma.auditLog.findMany({ where: { userId: user.id, action: 'USER_LOGOUT' } });
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ entity: 'USER', entityId: user.id });
+  });
+
   test('Public registration normalizes email, stores bcrypt hash, defaults to PENDING with null roleId, and rejects duplicates', async () => {
     const tag = uniqueTag('reg');
     const rawEmail = `  ${tag.toUpperCase()}@MedCodeAI.Test `;

@@ -10,7 +10,7 @@ import { codeOf, families, pending } from './workflow';
 
 export function Clinical({ analysis }) {
   const clinical = analysis.extractedJson || {};
-  const groups = ['diagnoses','symptoms','procedures','services','medications']
+  const groups = ['diagnoses','symptoms','procedures','services','durations','terminology','medications']
     .filter(key => Array.isArray(clinical[key]) && clinical[key].length);
   return <Card className={styles.flow}>
     <div className={styles.heading}><h2>Extracted Clinical Information</h2><small>{analysis.modelName}</small></div>

@@ -198,15 +198,16 @@ const expectedKan6ManagementOperations = [
 ];
 
 describe('Production app route registration (KAN-7 integration)', () => {
-  test('mounts all expected 116 API operations without duplicates', () => {
+  test('mounts all expected 117 API operations without duplicates', () => {
     const apiLayer = app.router.stack.find(layer => layer.rawPath === '/api/v1');
     expect(apiLayer).toBeDefined();
     const operations = collectOperations(apiLayer.handle.stack, '/api/v1').map(
       operation => `${operation.method} ${operation.path}`
     );
 
-    expect(operations).toHaveLength(116);
+    expect(operations).toHaveLength(117);
     expect(operations).toEqual(expect.arrayContaining([
+      'POST /api/v1/auth/logout',
       'GET /api/v1/health/redis',
       'GET /api/v1/health/bloom',
       'POST /api/v1/payers/bloom/refresh',

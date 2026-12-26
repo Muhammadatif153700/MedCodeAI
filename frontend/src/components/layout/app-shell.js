@@ -61,7 +61,7 @@ function ProfileMenu({ user, onLogout }) {
 }
 
 export function AppShell({ children }) {
-  const { user, logout, api } = useAuth();
+  const { user, signOut, api } = useAuth();
   const pathname = usePathname();
   const router = useRouter();
   const checkedPath = useRef(pathname);
@@ -115,7 +115,7 @@ export function AppShell({ children }) {
           {item?.href === '/dashboard' ? <span>Workspace</span> : <Link href="/dashboard">Workspace</Link>}
           <ChevronRight size={14} aria-hidden="true" /><span aria-current="page">{item?.title || 'Page'}</span>
         </nav>
-        <ProfileMenu user={user} onLogout={() => logout()} />
+        <ProfileMenu user={user} onLogout={signOut} />
       </header>
       <main id="content" tabIndex={-1} className="main-content">
         {item && !item.roles.includes(user.role) ? <AccessDenied /> : children}

@@ -7,7 +7,7 @@ The shared Next.js workspace is in `frontend/`. See the [frontend development gu
 
 ## Frontend team quick start
 
-Use **synthetic data only**. Start with the [Windows setup guide](docs/frontend-team-setup.md), [API contract](docs/frontend-api-contract.md) and [acceptance walkthrough](docs/final-fullstack-verification.md). The API exposes 116 operations; Swagger covers a subset. CRUD, auth, dashboard and reference screens run without Python or a Groq key.
+Use **synthetic data only**. Start with the [Windows setup guide](docs/frontend-team-setup.md), [API contract](docs/frontend-api-contract.md) and [acceptance walkthrough](docs/final-fullstack-verification.md). The API exposes 117 operations; Swagger covers a subset. CRUD, auth, dashboard and reference screens run without Python or a Groq key.
 
 ```powershell
 git clone --branch dev https://github.com/Muhammadatif153700/MedCodeAI.git
@@ -36,6 +36,7 @@ Open `http://localhost:3000` for the workspace. The browser calls Nginx at `http
 See the [Phase 11 technology verification](docs/required-technologies-verification.md) for environment variables, local Redis without Docker, evidence, and live demonstration steps.
 
 See [final application acceptance](docs/final-requirements-compliance.md) for the live workflow, Deliverable 2 and ticket traceability, and remaining deployment requirements.
+See [submission preparation](docs/submission-preparation.md) for the final gap classifications and exact archive manifests.
 
 ## Backend command reference
 
@@ -84,7 +85,7 @@ See [final application acceptance](docs/final-requirements-compliance.md) for th
 8. API Documentation & Postman (`Phase 9E`):
    - Swagger UI (dev/test): `http://localhost:5000/api-docs` (`GET /api-docs/openapi.json`)
    - OpenAPI 3.0.3 spec: `backend/docs/openapi.yaml` (`npm run docs:validate`)
-   - Registered HTTP operations: **116** under `/api/v1`. OpenAPI remains scoped to the verified KAN-4 subset.
+   - Registered HTTP operations: **117** under `/api/v1`. OpenAPI documents a subset.
    - [Chat, dashboard, automatic follow-up and audit contracts](./docs/phase5-api.md): role permissions, response examples and configuration. The development mock-payer worker runs separately and is disabled by default. Dashboard risk counts require the Phase 3 validation schema.
    - Postman Collection & Env: `postman/MedCodeAI-KAN4.postman_collection.json`, `postman/MedCodeAI-Local.postman_environment.json`, `postman/MedCodeAI-KAN7.postman_collection.json`
    - Demonstration, CI & Teammate Guides: [docs/kan4-demonstration-guide.md](./docs/kan4-demonstration-guide.md), [docs/kan4-api-quick-reference.md](./docs/kan4-api-quick-reference.md), [docs/kan6-api-contract.md](./docs/kan6-api-contract.md), [docs/kan7-handover.md](./docs/kan7-handover.md), [docs/ci-cd-guide.md](./docs/ci-cd-guide.md), [docs/team-integration-checklist.md](./docs/team-integration-checklist.md), [docs/kan4-final-verification-report.md](./docs/kan4-final-verification-report.md), [docs/kan4-final-handover.md](./docs/kan4-final-handover.md), [docs/kan6-compatibility-repair.md](./docs/kan6-compatibility-repair.md), [docs/dependency-security-remediation.md](./docs/dependency-security-remediation.md), [docs/validation-freshness-review.md](./docs/validation-freshness-review.md)

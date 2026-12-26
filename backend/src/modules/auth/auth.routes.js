@@ -5,7 +5,7 @@ const HTTP_STATUS = require('../../constants/httpStatus');
 const ApiError = require('../../utils/ApiError');
 const validate = require('../../middleware/validate.middleware');
 const { authenticate } = require('../../middleware/auth.middleware');
-const { registerSchema, loginSchema } = require('./auth.schemas');
+const { registerSchema, loginSchema, logoutSchema } = require('./auth.schemas');
 const authController = require('./auth.controller');
 const { createRateLimitStore } = require('../../middleware/rate-limit.store');
 
@@ -52,6 +52,7 @@ router.post(
 );
 
 router.get('/me', authenticate, authController.me);
+router.post('/logout', authenticate, validate(logoutSchema), authController.logout);
 
 module.exports = router;
 module.exports.createAuthRateLimiter = createAuthRateLimiter;
