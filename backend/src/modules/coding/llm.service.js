@@ -62,6 +62,7 @@ const groqStrictModels = new Set(['openai/gpt-oss-120b', 'openai/gpt-oss-20b']);
 const CODING_GUIDANCE = [
   'Choose the most specific complete code supported by the documentation, including laterality and documented clinical qualifiers. Do not add unrelated diagnoses or routine symptoms already represented by a confirmed diagnosis.',
   'Distinguish services actually performed or supplies actually furnished from planned services. Select CPT for procedures and HCPCS Level II for equipment/supplies; do not duplicate the same service across code families.',
+  'Match radiology codes to the documented body part, exact number of views, and laterality; do not change the view count or side. For equipment and supplies, match every documented attribute (such as wheeled or non-wheeled, folding or non-folding) to the specific HCPCS Level II descriptor; do not substitute a generic or accessory code.',
   'Use the units defined for the specific code, not the number of observations or views within one service. Use a laterality modifier when applicable to the procedure and documented; no modifier justifies bypassing an edit by itself.',
   'Return all independently supported codes, once per distinct code and applicable modifier combination. Quote a contiguous exact phrase for every item. Use concise descriptions and reasons; empty arrays for unsupported categories.',
   'Illustrative synthetic training examples (not exhaustive rules):',
@@ -152,6 +153,17 @@ function createRequest(config, messages, structured) {
   return { headers, body: { model: config.model, temperature: 0, response_format, messages: guidedMessages }, excerpts };
 }
 
+// Clearly transient provider availability failures. Quota, explicit timeout,
+// malformed output and ambiguous socket failures are never retried.
+const TRANSIENT_CAUSES = new Set(['EAI_AGAIN', 'UND_ERR_CONNECT_TIMEOUT', 'ECONNREFUSED']);
+const TRANSIENT_STATUSES = new Set([502, 503, 504]);
+function isTransientAvailability(error) {
+  if (error?.code === 'LLM_UNAVAILABLE') {
+    return error.upstreamStatus === 503 || TRANSIENT_CAUSES.has(error.transport);
+  }
+  return error?.code === 'LLM_UPSTREAM_ERROR' && (error.upstreamStatus === 502 || error.upstreamStatus === 504);
+}
+
 // One retry within the original deadline. Never replay a prediction, an
 // ambiguous socket failure, a quota response, or a server-specified wait.
 async function transport(config, request, retry) {
@@ -159,12 +171,12 @@ async function transport(config, request, retry) {
   for (let attempt = 0; ; attempt++) {
     try {
       const response = await fetch(config.endpoint, request);
-      if (!canRetry || attempt || ![502, 503, 504].includes(response.status) ||
+      if (!canRetry || attempt || !TRANSIENT_STATUSES.has(response.status) ||
           response.headers?.get('retry-after') != null) return response;
       await response.body?.cancel();
     } catch (error) {
       const cause = error.cause?.code;
-      const transient = ['EAI_AGAIN', 'UND_ERR_CONNECT_TIMEOUT', 'ECONNREFUSED'].includes(cause);
+      const transient = TRANSIENT_CAUSES.has(cause);
       if (!canRetry || attempt || !transient || request.signal.aborted) {
         const failure = new ApiError(503, request.signal.aborted || error.name === 'AbortError'
           ? 'LLM_TIMEOUT' : 'LLM_UNAVAILABLE', 'AI coding service did not respond');
@@ -262,4 +274,4 @@ async function analyzePdf(bytes) {
     ]},
   ], config);
 }
-module.exports = { analyze, analyzePdf, requestStructured, resultSchema, llmConfig, isGroq, SYSTEM_PROMPT, sourceExcerpts, resolveEvidence };
+module.exports = { analyze, analyzePdf, requestStructured, resultSchema, llmConfig, isGroq, isTransientAvailability, SYSTEM_PROMPT, sourceExcerpts, resolveEvidence };

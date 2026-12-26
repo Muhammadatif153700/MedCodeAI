@@ -1,6 +1,6 @@
 # MedCodeAI inference service
 
-Independent FastAPI service for an **academic synthetic simulation** of claim compatibility and denial risk. The [model card](MODEL_CARD.md) describes the trained models and limitations. The repository includes source and [aggregate evaluation evidence](reports/evaluation.md); datasets and binaries stay local. Python uses no database or external AI provider. See the [v1 HTTP contract and Express integration plan](../docs/ml-service-contract.md).
+Independent FastAPI service for an **academic synthetic simulation** of claim compatibility and denial risk. The [model card](MODEL_CARD.md) describes the trained models and limitations. The repository includes source and [aggregate evaluation evidence](reports/evaluation.md); datasets and binaries stay local. Python uses no database or external AI provider. See the [v1 request/response contract and Express integration plan](../docs/ml-service-contract.md).
 
 ## Windows PowerShell setup
 
@@ -37,11 +37,11 @@ if ($LASTEXITCODE) { throw 'Training or evaluation failed' }
 
 Review the training code, metrics and locally produced files before approving. Joblib can execute code. Use **only** manifest SHA-256 values captured from the trusted training run. Never approve a download or accept a hash solely because it is beside a file. See the [trust procedure](artifacts/README.md).
 
-For the original Part 3 build only, the independently recorded manifest hashes are:
+The independently recorded manifest hashes for the Phase 10 v2 build are:
 
 ```powershell
-$env:ML_COMPATIBILITY_MANIFEST_SHA256 = 'd089923d7437d388a62992d66c5f02439ac155a9782e49d48297d6d2c403196f'
-$env:ML_DENIAL_RISK_MANIFEST_SHA256 = '8f95883b0707ad2a48d9c3195f03aafe252d547834894bd9e113186831280dfc'
+$env:ML_COMPATIBILITY_MANIFEST_SHA256 = '2884c9aa0b57a127cc16f46df0f574043cb6f9f4fe24d59abb2b94492a245107'
+$env:ML_DENIAL_RISK_MANIFEST_SHA256 = '0b8d9b8ee601f991cf7956d51d63dfc515c64cc7d37d51bc75e382c1c2c090fb'
 ```
 
 For a new build, use these commands **instead** and paste the corresponding trusted `training.train` output:

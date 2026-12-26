@@ -36,8 +36,8 @@ async function mockProvider(url, request) {
 }
 
 async function withModels(env, token, work, pins = {
-  compatibility: 'd089923d7437d388a62992d66c5f02439ac155a9782e49d48297d6d2c403196f',
-  denial_risk: '8f95883b0707ad2a48d9c3195f03aafe252d547834894bd9e113186831280dfc',
+  compatibility: '2884c9aa0b57a127cc16f46df0f574043cb6f9f4fe24d59abb2b94492a245107',
+  denial_risk: '0b8d9b8ee601f991cf7956d51d63dfc515c64cc7d37d51bc75e382c1c2c090fb',
 }) {
   // Use the existing Uvicorn context manager. Closing stdin requests graceful shutdown.
   const launcher = `
@@ -67,9 +67,9 @@ asyncio.run(main())
     assert.equal(signal, 'listening');
     const ready = await axios.get(`${origin}/ready`, { timeout: 5000, proxy: false, maxRedirects: 0 });
     assert.equal(ready.data.ready, true);
-    assert.equal(ready.data.compatibility.model_version, 'synthetic-compatibility-v1');
-    assert.equal(ready.data.denial_risk.model_version, 'synthetic-denial_risk-v1');
-    console.log('FastAPI ready: both pinned v1 models loaded');
+    assert.equal(ready.data.compatibility.model_version, 'synthetic-compatibility-v2');
+    assert.equal(ready.data.denial_risk.model_version, 'synthetic-denial_risk-v2');
+    console.log('FastAPI ready: both pinned v2 models loaded');
     await work();
   } finally {
     child.stdin.end();
@@ -188,8 +188,8 @@ async function main(live) {
       assert.equal(data.validation.mode, 'RULES_AND_ML');
       assert(['PASSED', 'WARNING'].includes(data.validation.overallStatus));
       assert.equal(data.mlDenialRisk.status, 'AVAILABLE');
-      assert.equal(data.mlSuggestions.model_version, 'synthetic-compatibility-v1');
-      assert.equal(data.mlDenialRisk.model_version, 'synthetic-denial_risk-v1');
+      assert.equal(data.mlSuggestions.model_version, 'synthetic-compatibility-v2');
+      assert.equal(data.mlDenialRisk.model_version, 'synthetic-denial_risk-v2');
       const run = await prisma.validationRun.findUniqueOrThrow({
         where: { id: runId }, include: { results: true, denialRisks: true },
       });

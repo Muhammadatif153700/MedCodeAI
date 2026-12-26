@@ -57,6 +57,22 @@ def test_projection_and_unknown_are_independent_of_labels():
     assert extract(missing)["rates"] != extract(missing | {"rates_complete": False})["rates"]
 
 
+def test_input_only_interaction_features(claim):
+    mixed = claim | {
+        "place_of_service": "22", "diagnoses": ["SYN-ICD-101"], "plan_auth_required": True,
+        "procedures": [
+            {"code_type": "CPT", "code": "SYN-CPT-103", "units": 1, "modifiers": []},
+            {"code_type": "HCPCS", "code": "SYN-HCPCS-204", "units": 4, "modifiers": ["SM1", "SM2"]},
+            {"code_type": "CPT", "code": "SYN-CPT-303", "units": 6, "modifiers": ["SM1"]},
+        ],
+    }
+    features = extract(projection({"claim": mixed}))
+    assert features["group_match_count"] == 1 and features["group_mismatch_count"] == 2
+    assert features["group_mismatch_any"] == 1 and features["unmodified_sensitive_count"] == 1
+    assert features["hcpcs_units_over_3"] == 1 and features["cpt_units_over_5"] == 1
+    assert features["sm_combo_lines"] == 1 and features["auth_applicable"] == 1
+
+
 def test_order_and_duplicate_handling(claim):
     features = projection({"claim": claim})
     assert extract(features) == extract(features | {"procedures": features["procedures"][::-1]})

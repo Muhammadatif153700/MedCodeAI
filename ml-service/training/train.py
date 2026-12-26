@@ -26,7 +26,7 @@ from training import evaluate
 from training.generate import DATA, SEED, SPLITS, family, generate, serialize
 
 KINDS = ("compatibility", "denial_risk")
-VERSIONS = {kind: f"synthetic-{kind}-v1" for kind in KINDS}
+VERSIONS = {kind: f"synthetic-{kind}-v2" for kind in KINDS}
 
 
 def projection(row):
