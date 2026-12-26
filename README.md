@@ -35,6 +35,8 @@ Open `http://localhost:3000` for the workspace. The browser calls Nginx at `http
 
 See the [Phase 11 technology verification](docs/required-technologies-verification.md) for environment variables, local Redis without Docker, evidence, and live demonstration steps.
 
+See [final application acceptance](docs/final-requirements-compliance.md) for the live workflow, Deliverable 2 and ticket traceability, and remaining deployment requirements.
+
 ## Backend command reference
 
 1. Navigate to the backend directory:
