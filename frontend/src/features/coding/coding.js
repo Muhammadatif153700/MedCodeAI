@@ -2,9 +2,23 @@
 
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useDispatch, useSelector } from 'react-redux';
 import { ScanLine, RefreshCw, ArrowRight } from 'lucide-react';
 import { useAuth } from '@/context/auth-context';
+import {
+  initCodingPicker,
+  openCodingRecord,
+  selectCodingPicker,
+  selectCodingSuggestion,
+  selectCodingWorkbench,
+  setCodingCategory,
+  setCodingDrawer,
+  setCodingFilters,
+  setCodingPage,
+  setCodingReviewFilter,
+} from '@/store/coding-slice';
+import { setSelectedEncounter } from '@/store/workflow-slice';
 import { useToast } from '@/context/toast-context';
 import { useApiQuery } from '@/hooks/use-api-query';
 import { PageHeader, ContextDrawer } from '@/components/layout/workbench';
@@ -42,9 +56,19 @@ function QueueItem({ record }) {
 }
 
 function Picker({ initial, review, access }) {
-  const [filters,setFilters] = useState({ encounterId: initial, status: review ? 'ANALYZED' : '' });
-  const [page,setPage] = useState(1);
-  const query = useApiQuery('/records', { ...filters,page,limit:6 });
+  const dispatch = useDispatch();
+  const filters = useSelector(selectCodingPicker);
+  // Seed the slice from the URL/deep-link only when the review mode or the
+  // linked encounter changes; later filter edits are plain Redux actions.
+  useEffect(() => {
+    dispatch(initCodingPicker({ encounterId: initial || '', status: review ? 'ANALYZED' : '', review }));
+  }, [dispatch, initial, review]);
+  const query = useApiQuery('/records', {
+    encounterId: filters.encounterId,
+    status: filters.status,
+    page: filters.page,
+    limit: 6,
+  });
   return <>
     <PageHeader title={review ? 'Human Coding Review' : 'Coding Analysis'}
       description={review ? 'Check outstanding suggestions and modifiers by record.' : 'Select a document to analyze or inspect a saved result.'}>
@@ -53,8 +77,8 @@ function Picker({ initial, review, access }) {
     <Card className={styles.flow}>
       <form className={styles.filters} onSubmit={event => {
         event.preventDefault();
-        setFilters({ ...filters,...Object.fromEntries(new FormData(event.currentTarget)) });
-        setPage(1);
+        const form = new FormData(event.currentTarget);
+        dispatch(setCodingFilters({ encounterId: form.get('encounterId'), status: review ? 'ANALYZED' : form.get('status') }));
       }}>
         <Input label="Encounter ID" name="encounterId" type="number" min="1" defaultValue={initial || ''}/>
         {!review && <Select label="Analysis status" name="status">
@@ -73,7 +97,7 @@ function Picker({ initial, review, access }) {
               <small>{dateTime(record.createdAt)}</small><Badge status={record.status}/>
             </Link>)}
         </div>
-        <Pagination meta={query.meta} onPage={setPage}/>
+        <Pagination meta={query.meta} onPage={page => dispatch(setCodingPage(page))}/>
       </>}
     </Card>
   </>;
@@ -82,13 +106,14 @@ function Picker({ initial, review, access }) {
 function Workbench({ id, review, access }) {
   const { api } = useAuth();
   const notify = useToast();
-  const [selected, setSelected] = useState(null);
-  const [category,setCategory] = useState('');
-  const [filter,setFilter] = useState('');
-  const [drawer, setDrawer] = useState();
+  const dispatch = useDispatch();
+  const workbench = useSelector(selectCodingWorkbench);
+  const { selectedSuggestionId: selected, category, reviewFilter: filter, drawerOpen: drawer } = workbench;
   const [confirm, setConfirm] = useState(false);
   const [revision,setRevision] = useState(0);
   const { run,busy,error } = useAction();
+  // Reset suggestion/category/filter/drawer whenever a different record opens.
+  useEffect(() => { dispatch(openCodingRecord(Number(id))); }, [dispatch, id]);
   const details = useApiQuery(`/records/${id}`);
   const record = details.data?.record;
   const history = useApiQuery(`/coding/records/${id}/analyses`);
@@ -98,6 +123,10 @@ function Workbench({ id, review, access }) {
   const analysis = runs?.find(a => a.status === 'ANALYZED');
   const items = analysis?.codingSuggestions || [];
   const evidence = items.find(i => i.id === selected) || items[0];
+  const recordEncounterId = record?.encounterId;
+  useEffect(() => {
+    if (recordEncounterId) dispatch(setSelectedEncounter(recordEncounterId));
+  }, [dispatch, recordEncounterId]);
   const overall = useEncounterReview(analysis && record?.encounterId,revision);
   const canRun = !review && access.write && ['OPEN','CODING_IN_PROGRESS'].includes(context?.status)
     && ['UPLOADED','FAILED'].includes(record?.status) && runs && !analysis;
@@ -121,7 +150,7 @@ function Workbench({ id, review, access }) {
   return <>
     <PageHeader title={`${review ? 'Human Coding Review' : 'Coding Analysis'} · #${id}`}
       description={record && `Encounter #${record.encounterId} · ${fileName(record)}`}>
-      <ContextDrawer title="Why this code?" defaultOpen open={drawer} onOpenChange={setDrawer}>
+      <ContextDrawer title="Why this code?" defaultOpen open={drawer} onOpenChange={open => dispatch(setCodingDrawer(open))}>
         {evidence ? <Evidence item={evidence}/> : <p>No supporting evidence selected.</p>}
       </ContextDrawer>
     </PageHeader>
@@ -157,8 +186,9 @@ function Workbench({ id, review, access }) {
       {record && analysis && <>
         <Clinical analysis={analysis}/>
         <Suggestions items={items} review={review} canDecide={canDecide} refresh={refresh}
-          category={category} setCategory={setCategory} filter={filter} setFilter={setFilter}
-          show={item => { setSelected(item.id); setDrawer(true); }}/>
+          category={category} setCategory={value => dispatch(setCodingCategory(value))}
+          filter={filter} setFilter={value => dispatch(setCodingReviewFilter(value))}
+          show={item => { dispatch(selectCodingSuggestion(item.id)); dispatch(setCodingDrawer(true)); }}/>
         <Card className={styles.flow}>
           <h2>Encounter #{record.encounterId} · Review progress</h2>
           <FetchState query={overall}/>

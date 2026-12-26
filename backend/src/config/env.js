@@ -22,6 +22,21 @@ function isValidPostgresUrl(value) {
   }
 }
 
+function isValidRedisUrl(value) {
+  if (!value) return true;
+  try {
+    const parsed = new URL(value);
+    return (
+      (parsed.protocol === 'redis:' || parsed.protocol === 'rediss:') &&
+      Boolean(parsed.hostname) &&
+      !parsed.search &&
+      !parsed.hash
+    );
+  } catch {
+    return false;
+  }
+}
+
 const postgresUrlSchema = z
   .string()
   .optional()
@@ -60,6 +75,32 @@ const envSchema = z
     AUTH_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(20),
     CHAT_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(1000).default(20),
     CHAT_LLM_TIMEOUT_MS: z.coerce.number().int().min(500).max(180000).default(30000),
+    // Phase 11: Redis, reference cache, Bloom filter and load-balanced deployment.
+    // disabled = existing single-instance development mode (no Redis connection).
+    // optional = use Redis when reachable, otherwise fall back to PostgreSQL only.
+    // required = distributed mode; startup fails when Redis is unreachable.
+    REDIS_MODE: z.enum(['disabled', 'optional', 'required']).default('disabled'),
+    REDIS_URL: z
+      .string()
+      .optional()
+      .default('')
+      .refine(isValidRedisUrl, {
+        message: 'Must be a valid Redis connection URL (redis:// or rediss://) without query/hash',
+      }),
+    REDIS_KEY_PREFIX: z.string().trim().min(1).max(64).optional().default('medcodeai:'),
+    REDIS_CONNECT_TIMEOUT_MS: z.coerce.number().int().min(100).max(30000).default(3000),
+    REFERENCE_CACHE_TTL_SECONDS: z.coerce.number().int().min(1).max(86400).default(300),
+    BLOOM_EXPECTED_ITEMS: z.coerce.number().int().min(10).max(10000000).default(2000),
+    BLOOM_FALSE_POSITIVE_RATE: z.coerce.number().min(0.0001).max(0.25).default(0.01),
+    INSTANCE_ID: z
+      .string()
+      .trim()
+      .regex(/^(?:[A-Za-z0-9._-]{1,40})?$/, 'Use 1-40 letters, digits, dot, underscore or hyphen')
+      .optional()
+      .default(''),
+    EXPOSE_INSTANCE_ID: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
+    TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(10).default(0),
+    API_BIND_HOST: z.enum(['127.0.0.1', '0.0.0.0']).default('0.0.0.0'),
     CLAIM_WORKER_ENABLED: z.enum(['true', 'false']).default('false').transform(v => v === 'true'),
     CLAIM_WORKER_INTERVAL_MS: z.coerce.number().int().min(1000).max(86400000).default(60000),
     CLAIM_WORKER_USER_ID: z.preprocess(v => v === '' ? undefined : v,
@@ -87,6 +128,27 @@ const envSchema = z
     ML_SERVICE_TOKEN: z.union([z.literal(''), z.string().regex(/^[!-~]{32,512}$/)]).default(''),
   })
   .superRefine((data, ctx) => {
+    if (data.REDIS_MODE !== 'disabled' && !data.REDIS_URL) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['REDIS_URL'],
+        message: 'REDIS_URL is required when REDIS_MODE is optional or required',
+      });
+    }
+    if (data.TRUST_PROXY_HOPS > 0 && data.REDIS_MODE !== 'required') {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['REDIS_MODE'],
+        message: 'Trusted reverse-proxy mode requires shared Redis rate limiting',
+      });
+    }
+    if (data.EXPOSE_INSTANCE_ID && !data.INSTANCE_ID) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['INSTANCE_ID'],
+        message: 'INSTANCE_ID is required when EXPOSE_INSTANCE_ID is true',
+      });
+    }
     if (data.ML_SERVICE_TOKEN && data.ML_SERVICE_TOKEN === data.JWT_SECRET) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['ML_SERVICE_TOKEN'],
         message: 'Use a dedicated inference credential' });

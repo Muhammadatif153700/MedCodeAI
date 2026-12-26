@@ -29,7 +29,7 @@ test('frontend contract lists each mounted operation exactly once', () => {
   const doc = fs.readFileSync(path.resolve(__dirname, '../../docs/frontend-api-contract.md'), 'utf8');
   const rows = [...doc.matchAll(/^\| `([A-Z]+ \/[^\s`]+)` \|/gm)].map(match => match[1]);
   expect(rows.sort()).toEqual(operations.sort());
-  expect(new Set(rows).size).toBe(113);
+  expect(new Set(rows).size).toBe(116);
 });
 
 test('personal startup requires matched TLS URLs and excludes protected targets', () => {

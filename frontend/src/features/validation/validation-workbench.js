@@ -23,6 +23,7 @@ import {
 import { useAuth } from '@/context/auth-context';
 import { useToast } from '@/context/toast-context';
 import { useApiQuery } from '@/hooks/use-api-query';
+import { useWorkflowEncounter } from '@/store/hooks';
 import { ContextDrawer, PageHeader } from '@/components/layout/workbench';
 import { Button, Filter } from '@/components/ui/controls';
 import {
@@ -58,6 +59,7 @@ export function ValidationWorkbench() {
   const searchParams = useSearchParams();
 
   const selectedId = parsePositiveInt(searchParams.get('encounterId'));
+  const selectEncounter = useWorkflowEncounter(selectedId);
   const [resultFilter, setResultFilter] = useState('ALL');
   const [running, setRunning] = useState(false);
   const [runError, setRunError] = useState('');
@@ -143,6 +145,7 @@ export function ValidationWorkbench() {
   function handleSelectEncounter(nextId) {
     setRunError('');
     setResultFilter('ALL');
+    selectEncounter(nextId);
     const nextUrl = nextId ? `/validation?encounterId=${nextId}` : '/validation';
     router.replace(nextUrl, { scroll: false });
   }

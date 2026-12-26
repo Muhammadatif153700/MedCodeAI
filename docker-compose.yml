@@ -1,0 +1,171 @@
+# MedCodeAI load-balanced infrastructure (Phase 11).
+#
+# Prerequisites:
+#   1. Docker Engine / Docker Desktop with Compose v2.
+#   2. Copy backend/.env.example to backend/.env (git-ignored) and fill in the
+#      shared DATABASE_URL, DIRECT_URL, JWT_SECRET, JWT_* and CORS_ORIGINS
+#      (include http://localhost:3000). Both backend instances load this same
+#      file, so JWT signing/verification configuration is identical.
+#   3. docker compose up --build
+#
+# Entry points:
+#   Frontend workspace : http://localhost:3000
+#   Nginx -> API       : http://localhost:8088/api/v1
+#   Redis              : internal compose network only (not published to host)
+#
+# The Express claim worker is NOT started here: run it as a single dedicated
+# CLI process so load-balanced API instances never duplicate claim polling.
+
+name: medcodeai
+
+services:
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes", "--save", "60", "1"]
+    # Keep Redis private: no host port mapping, reachable only on the compose network.
+    expose:
+      - "6379"
+    networks: [api]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+    restart: unless-stopped
+
+  backend-1:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    env_file:
+      - ./backend/.env
+    environment:
+      NODE_ENV: ${MEDCODE_API_NODE_ENV:-production}
+      PORT: "5000"
+      # CORS_ORIGINS comes from the shared backend/.env (identical on both instances).
+      # Distributed mode: fail fast if Redis is unreachable; never fall back
+      # to per-instance in-memory security state.
+      REDIS_MODE: required
+      REDIS_URL: redis://redis:6379/0
+      REDIS_KEY_PREFIX: "medcodeai:"
+      TRUST_PROXY_HOPS: "1"
+      INSTANCE_ID: backend-1
+      EXPOSE_INSTANCE_ID: ${MEDCODE_EXPOSE_INSTANCE_ID:-false}
+      MEDICAL_UPLOAD_DIR: /data/medical-records
+      CLAIM_WORKER_ENABLED: "false"
+      # ML_API_URL from backend/.env can point to host.docker.internal:8000.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks: [api]
+    volumes:
+      # Shared upload storage so either instance can serve uploaded records.
+      - medical-records:/data/medical-records
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - >-
+          Promise.all([
+            fetch('http://127.0.0.1:5000/api/v1/health'),
+            fetch('http://127.0.0.1:5000/api/v1/health/db'),
+            fetch('http://127.0.0.1:5000/api/v1/health/redis')
+          ]).then(r => process.exit(r.every(x => x.ok) ? 0 : 1)).catch(() => process.exit(1))
+      interval: 15s
+      timeout: 8s
+      retries: 5
+      start_period: 20s
+    stop_grace_period: 15s
+    restart: unless-stopped
+
+  backend-2:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    env_file:
+      - ./backend/.env
+    environment:
+      NODE_ENV: ${MEDCODE_API_NODE_ENV:-production}
+      PORT: "5000"
+      # Same env_file as backend-1: identical JWT, CORS and database settings.
+      REDIS_MODE: required
+      REDIS_URL: redis://redis:6379/0
+      REDIS_KEY_PREFIX: "medcodeai:"
+      TRUST_PROXY_HOPS: "1"
+      INSTANCE_ID: backend-2
+      EXPOSE_INSTANCE_ID: ${MEDCODE_EXPOSE_INSTANCE_ID:-false}
+      MEDICAL_UPLOAD_DIR: /data/medical-records
+      CLAIM_WORKER_ENABLED: "false"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks: [api]
+    volumes:
+      - medical-records:/data/medical-records
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - >-
+          Promise.all([
+            fetch('http://127.0.0.1:5000/api/v1/health'),
+            fetch('http://127.0.0.1:5000/api/v1/health/db'),
+            fetch('http://127.0.0.1:5000/api/v1/health/redis')
+          ]).then(r => process.exit(r.every(x => x.ok) ? 0 : 1)).catch(() => process.exit(1))
+      interval: 15s
+      timeout: 8s
+      retries: 5
+      start_period: 20s
+    stop_grace_period: 15s
+    restart: unless-stopped
+
+  nginx:
+    image: nginx:1.28-alpine
+    ports:
+      - "127.0.0.1:8088:8088"
+    networks: [api, default]
+    volumes:
+      - ./infra/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      backend-1:
+        condition: service_healthy
+      backend-2:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8088/nginx-health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_BASE_URL: http://localhost:8088/api/v1
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      nginx:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  redis-data:
+  medical-records:
+
+networks:
+  api:

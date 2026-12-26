@@ -1,12 +1,15 @@
 'use client';
 
 import { createContext, useCallback, useContext, useRef, useState } from 'react';
+import { useDispatch } from 'react-redux';
 import { ApiError, request } from '@/services/api';
 import { accountBlocked, signIn } from '@/services/auth';
+import { sessionCleared } from '@/store/session';
 
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
+  const dispatch = useDispatch();
   const active = useRef(null);
   const generation = useRef(0);
   const [state, setState] = useState({ user: null, notice: '' });
@@ -15,8 +18,10 @@ export function AuthProvider({ children }) {
     generation.current++;
     active.current?.controller.abort();
     active.current = null;
+    // Clear every Redux slice holding user-specific workflow state.
+    dispatch(sessionCleared());
     setState({ user: null, notice });
-  }, []);
+  }, [dispatch]);
 
   const login = useCallback(async credentials => {
     const attempt = ++generation.current;
@@ -24,9 +29,12 @@ export function AuthProvider({ children }) {
     const { data: { user } } = await request('/auth/me', { token: data.token });
     if (attempt !== generation.current) return;
     active.current?.controller.abort();
+    // A new sign-in always starts from a clean workflow state so nothing from
+    // a previous session (or previous role) leaks into the next one.
+    dispatch(sessionCleared());
     active.current = { token: data.token, controller: new AbortController() };
     setState({ user, notice: '' });
-  }, []);
+  }, [dispatch]);
 
   const api = useCallback(async (path, options = {}) => {
     const session = active.current;

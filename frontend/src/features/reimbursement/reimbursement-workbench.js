@@ -15,6 +15,7 @@ import {
 import { useAuth } from '@/context/auth-context';
 import { useToast } from '@/context/toast-context';
 import { useApiQuery } from '@/hooks/use-api-query';
+import { useWorkflowEncounter } from '@/store/hooks';
 import { ContextDrawer, PageHeader } from '@/components/layout/workbench';
 import { Button, IconButton, Input, Select } from '@/components/ui/controls';
 import {
@@ -54,6 +55,7 @@ export function ReimbursementWorkbench() {
 
   const isBilling = user?.role === 'BILLING_SPECIALIST';
   const selectedId = parsePositiveInt(searchParams.get('encounterId'));
+  const selectEncounter = useWorkflowEncounter(selectedId);
   const scopeKey = selectedId ? `enc-${selectedId}` : 'manual';
 
   const [draftsByScope, setDraftsByScope] = useState({});
@@ -134,6 +136,7 @@ export function ReimbursementWorkbench() {
 
   function handleSelectEncounter(nextId) {
     setFormError('');
+    selectEncounter(nextId);
     router.replace(nextId ? `/reimbursement?encounterId=${nextId}` : '/reimbursement', { scroll: false });
   }
 

@@ -1,23 +1,35 @@
 'use client';
 
 import { useState } from 'react';
+import { useDispatch, useSelector } from 'react-redux';
 import { Plus, Pencil, Trash2 } from 'lucide-react';
 import { useAuth } from '@/context/auth-context';
 import { useToast } from '@/context/toast-context';
 import { useApiQuery } from '@/hooks/use-api-query';
+import {
+  selectLibraryPage,
+  selectLibrarySearch,
+  setLibraryPage,
+  setLibrarySearch,
+} from '@/store/libraries-slice';
 import { Button, IconButton, Input, SearchField, Textarea } from '@/components/ui/controls';
 import { DataTable, EmptyState, ErrorState, Pagination, Skeleton, StatusBadge } from '@/components/ui/surfaces';
 import { ConfirmDialog, Dialog } from '@/components/ui/dialog';
 import { encodeCodeParam, errorSummary, extractFieldErrors, normalizeUpperCode } from '@/features/payers/helpers';
 import styles from '@/features/payers/shared.module.css';
 
-export function CodeLibraryPanel({ endpoint, label, codePlaceholder, descriptionHint }) {
+export function CodeLibraryPanel({ endpoint, catalogKey = 'default', label, codePlaceholder, descriptionHint }) {
   const { user, api } = useAuth();
   const notify = useToast();
+  const dispatch = useDispatch();
   const isAdmin = user?.role === 'ADMIN';
 
-  const [search, setSearch] = useState('');
-  const [page, setPage] = useState(1);
+  // Search text and page live in the libraries slice, keyed per catalog, so
+  // switching tabs keeps each catalog's filter without duplicating state.
+  const search = useSelector(state => selectLibrarySearch(state, catalogKey));
+  const page = useSelector(state => selectLibraryPage(state, catalogKey));
+  const setSearch = value => dispatch(setLibrarySearch({ catalog: catalogKey, search: value }));
+  const setPage = value => dispatch(setLibraryPage({ catalog: catalogKey, page: value }));
 
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState(null);
@@ -150,7 +162,7 @@ export function CodeLibraryPanel({ endpoint, label, codePlaceholder, description
           label={`Search ${label}`}
           placeholder="Search by code or description…"
           value={search}
-          onChange={value => { setSearch(value); setPage(1); }}
+          onChange={value => setSearch(value)}
         />
       </div>
     </div>

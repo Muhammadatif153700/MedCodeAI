@@ -11,10 +11,20 @@ const requestIdMiddleware = require('./middleware/requestId.middleware');
 const { notFoundHandler, errorHandler } = require('./middleware/error.middleware');
 const apiV1Router = require('./routes');
 const { mountSwaggerDocs } = require('./config/swagger');
+const { createRateLimitStore } = require('./middleware/rate-limit.store');
 
 const app = express();
 
 app.disable('x-powered-by');
+// Trust only the configured number of reverse-proxy hops (Nginx = 1).
+// Never trust arbitrary client-supplied X-Forwarded-For headers.
+if (env.TRUST_PROXY_HOPS > 0) app.set('trust proxy', env.TRUST_PROXY_HOPS);
+app.use((req, res, next) => {
+  if (env.NODE_ENV === 'development' && env.EXPOSE_INSTANCE_ID) {
+    res.setHeader('X-MedCodeAI-Instance', env.INSTANCE_ID);
+  }
+  next();
+});
 app.use(requestIdMiddleware);
 app.use(helmet());
 
@@ -32,6 +42,7 @@ const corsOptions = {
     );
   },
   credentials: true,
+  exposedHeaders: ['X-Reference-Cache', 'X-MedCodeAI-Instance'],
 };
 
 app.use(cors(corsOptions));
@@ -41,7 +52,10 @@ const apiLimiter = rateLimit({
   max: 300,
   standardHeaders: true,
   legacyHeaders: false,
-  skip: () => env.NODE_ENV === 'test',
+  // Shared Redis counters when Redis is connected; otherwise the default
+  // in-memory store (explicit single-instance fallback).
+  store: createRateLimitStore('api'),
+  skip: req => env.NODE_ENV === 'test' || /^\/v1\/health(?:\/(?:redis|db))?\/?$/i.test(req.path),
   handler: (_req, _res, next) => {
     next(
       new ApiError(

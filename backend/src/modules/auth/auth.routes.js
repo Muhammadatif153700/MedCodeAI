@@ -7,6 +7,7 @@ const validate = require('../../middleware/validate.middleware');
 const { authenticate } = require('../../middleware/auth.middleware');
 const { registerSchema, loginSchema } = require('./auth.schemas');
 const authController = require('./auth.controller');
+const { createRateLimitStore } = require('../../middleware/rate-limit.store');
 
 const router = express.Router();
 
@@ -16,6 +17,11 @@ function createAuthRateLimiter(options = {}) {
     max: options.max ?? env.AUTH_RATE_LIMIT_MAX,
     standardHeaders: true,
     legacyHeaders: false,
+    // Shared across backend instances through Redis so alternating login
+    // attempts between instances cannot bypass the limit.
+    store: options.store ?? createRateLimitStore('auth'),
+    // Do not silently bypass rate limiting if a connected Redis store errors.
+    passOnStoreError: false,
     skip: options.skip ?? (() => env.NODE_ENV === 'test'),
     handler: (_req, _res, next) => {
       next(

@@ -3,8 +3,10 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
+import { useDispatch, useSelector } from 'react-redux';
 import { Bot, ChevronLeft, ChevronRight, LogOut, Menu, UserRound, X } from 'lucide-react';
 import { useAuth } from '@/context/auth-context';
+import { selectRailCollapsed, toggleRail } from '@/store/workspace-slice';
 import { groups, roleLabels, routeFor, routes } from '@/lib/navigation';
 import { ThemeSwitch } from './theme-switch';
 import { Dialog } from '@/components/ui/dialog';
@@ -63,8 +65,9 @@ export function AppShell({ children }) {
   const pathname = usePathname();
   const router = useRouter();
   const checkedPath = useRef(pathname);
+  const dispatch = useDispatch();
+  const collapsed = useSelector(selectRailCollapsed);
   const [navPath, setNavPath] = useState(null);
-  const [collapsed, setCollapsed] = useState(false);
   const item = routeFor(pathname);
   const mobileOpen = navPath === pathname;
   useEffect(() => { if (!user) router.replace('/login'); }, [router, user]);
@@ -92,7 +95,7 @@ export function AppShell({ children }) {
     <aside className="spine" aria-label="Workspace shortcuts">
       <Link href="/dashboard" title="MedCodeAI dashboard" aria-label="MedCodeAI dashboard"><Bot size={21}/></Link>
       <span className="track" aria-hidden="true"/>
-      <button aria-label={collapsed ? 'Expand rail' : 'Collapse rail'} title={collapsed ? 'Expand rail' : 'Collapse rail'} aria-expanded={!collapsed} onClick={() => setCollapsed(!collapsed)}>
+      <button aria-label={collapsed ? 'Expand rail' : 'Collapse rail'} title={collapsed ? 'Expand rail' : 'Collapse rail'} aria-expanded={!collapsed} onClick={() => dispatch(toggleRail())}>
         {collapsed ? <ChevronRight size={18}/> : <ChevronLeft size={18}/>}
       </button>
     </aside>

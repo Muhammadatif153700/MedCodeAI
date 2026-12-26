@@ -1,0 +1,14 @@
+node_modules
+tests
+storage
+uploads
+coverage
+.env
+.env.*
+!.env.example
+!.env.test.example
+!.env.groq.example
+data
+scripts
+notebooks
+*.log

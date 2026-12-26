@@ -46,6 +46,9 @@ router.get('/modifiers/:code', authenticate, canReadCodes, validate({ params: sc
 router.patch('/modifiers/:code', authenticate, canManage, validate(schemas.updateCodeSchema), controller.updateModifier);
 router.delete('/modifiers/:code', authenticate, canManage, validate({ params: schemas.codeParams }), controller.deleteModifier);
 
+// Phase 11: rebuild the shared Bloom snapshots from PostgreSQL (Admin only).
+router.post('/bloom/refresh', authenticate, canManage, controller.refreshBloomFilters);
+
 // ============================================================================
 // KAN-33: Insurance Plans
 // ============================================================================
