@@ -9,7 +9,7 @@
 | Resource | Configuration |
 | --- | --- |
 | `medcodeai-frontend` | Free Next.js Docker web service, managed HTTPS. Render supplies the backend origin at build time; the image builds with `NEXT_PUBLIC_API_BASE_URL` set to that origin plus `/api/v1`. |
-| `medcodeai-backend` | Free Docker web service. Nginx binds Render's `PORT` and round-robins to independent Express processes bound to container loopback. The supervisor drains Nginx then both APIs on SIGTERM; the API replicas do not run claim workers. |
+| `medcodeai-backend` | Free Docker web service. The supervisor waits for both loopback Express replicas before Nginx binds Render's `PORT`. Nginx round-robins requests without replaying failures. The supervisor drains Nginx then both APIs on SIGTERM; the API replicas do not run claim workers. |
 | `medcodeai-ml` | One FastAPI process, with both pinned v2 models, docs disabled, and authenticated inference. Free web services cannot receive Render private traffic, so Express uses the ML service's managed HTTPS origin and a dedicated bearer token. |
 | `medcodeai-redis` | Same-region Free Render Key Value; Redis-compatible internal `redis://` URL, external access disabled, no-eviction policy. Redis remains required for shared limiting and cache behavior. |
 | Neon and Groq | Dedicated synthetic PostgreSQL database. A separate `bytea` table stores uploads in the same transaction as metadata and audit; storage is shared and durable across API restarts. Existing local files keep the filesystem path. Groq is accessed by Express only. |
@@ -28,7 +28,13 @@ The Blueprint creates no paid resources. Render Free has cold starts, shared quo
 | Targeted Jest: records, route registration, Bloom, Groq and seed | 50 passed; the route registration test confirmed **117 API operations**. `node scripts/validate-openapi.js` confirmed the 34-operation Swagger subset. |
 | `render_models.py pack`, `pip check`, and `pytest -q tests/test_api.py tests/test_registry.py` | All four approved artifact digests verified, and one-at-a-time byte modifications were rejected for all four. No broken requirements in the pinned local environment; 71 targeted FastAPI tests passed. A local FastAPI HTTP test loaded the two approved v2 models, accepted both authenticated requests, rejected unauthenticated requests and returned 404 for docs. |
 
-The frontend and ML Docker builds passed on retry. The frontend returned HTTP 200 at `/login` and served browser assets compiled with the HTTPS API fixture. The ML container loaded both pinned v2 models from the read-only secret file, returned 200 for both authenticated endpoints and 401 without the token, and kept docs disabled. It used 104.8 MiB of its 512 MiB limit after the inference checks. The backend container retry, Render builds, and hosted request distribution remain unverified.
+All three Docker images built locally and ran under a 512 MiB memory limit:
+
+- Frontend: `docker build --build-arg RENDER=true --build-arg MEDCODE_API_ORIGIN=https://backend.example.invalid ./frontend`. `/login` returned 200, and compiled browser JavaScript contained the HTTPS API base.
+- FastAPI: `docker build ./ml-service`. Both pinned v2 models loaded from the read-only secret file. Both authenticated inference routes returned 200, unauthenticated requests returned 401, and docs returned 404. Observed memory after inference: 104.8 MiB.
+- Backend: `docker build --build-arg BACKEND_IMAGE=render ./backend`. The initial smoke found a startup race, so Nginx now waits for both Express replicas before opening its listener. The first HTTP Redis readiness probe passed on the rerun. Nginx logged **5 of 10** successful health requests on each replica. Exact-origin CORS, blocked docs, and the hidden instance header passed. `nginx -t` passed, the supervisor exited 0, and both replicas handled SIGTERM. Observed memory during health checks: 106.5 MiB. No PostgreSQL connection or persistence test was performed.
+
+Render builds, resource behavior during the full workflow, hosted request distribution, and persistent retrieval remain to be verified.
 
 ## Owner setup
 
