@@ -28,7 +28,7 @@ The Blueprint creates no paid resources. Render Free has cold starts, shared quo
 | Targeted Jest: records, route registration, Bloom, Groq and seed | 50 passed; the route registration test confirmed **117 API operations**. `node scripts/validate-openapi.js` confirmed the 34-operation Swagger subset. |
 | `render_models.py pack`, `pip check`, and `pytest -q tests/test_api.py tests/test_registry.py` | All four approved artifact digests verified, and one-at-a-time byte modifications were rejected for all four. No broken requirements in the pinned local environment; 71 targeted FastAPI tests passed. A local FastAPI HTTP test loaded the two approved v2 models, accepted both authenticated requests, rejected unauthenticated requests and returned 404 for docs. |
 
-The frontend Docker build passed on retry. The container ran with a 512 MB memory limit, returned HTTP 200 at `/login`, and served browser assets compiled with the HTTPS API fixture. The other container retries, Render builds, and hosted request distribution remain unverified.
+The frontend and ML Docker builds passed on retry. The frontend returned HTTP 200 at `/login` and served browser assets compiled with the HTTPS API fixture. The ML container loaded both pinned v2 models from the read-only secret file, returned 200 for both authenticated endpoints and 401 without the token, and kept docs disabled. It used 104.8 MiB of its 512 MiB limit after the inference checks. The backend container retry, Render builds, and hosted request distribution remain unverified.
 
 ## Owner setup
 
