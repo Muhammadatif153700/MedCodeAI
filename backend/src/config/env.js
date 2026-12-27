@@ -101,6 +101,7 @@ const envSchema = z
     EXPOSE_INSTANCE_ID: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
     TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(10).default(0),
     API_BIND_HOST: z.enum(['127.0.0.1', '0.0.0.0']).default('0.0.0.0'),
+    MEDICAL_UPLOAD_STORAGE: z.enum(['local', 'postgres']).default('local'),
     CLAIM_WORKER_ENABLED: z.enum(['true', 'false']).default('false').transform(v => v === 'true'),
     CLAIM_WORKER_INTERVAL_MS: z.coerce.number().int().min(1000).max(86400000).default(60000),
     CLAIM_WORKER_USER_ID: z.preprocess(v => v === '' ? undefined : v,

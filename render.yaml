@@ -1,0 +1,108 @@
+# yaml-language-server: $schema=https://render.com/schema/render.yaml.json
+envVarGroups:
+  - name: medcodeai-inference-auth
+    envVars:
+      - key: ML_SERVICE_TOKEN
+        generateValue: true
+
+services:
+  - type: keyvalue
+    name: medcodeai-redis
+    region: oregon
+    plan: free
+    ipAllowList: []
+    maxmemoryPolicy: noeviction
+    persistenceMode: off
+
+  - type: web
+    name: medcodeai-ml
+    runtime: docker
+    branch: deployment/phase14-public-https
+    region: oregon
+    plan: free
+    autoDeployTrigger: 'off'
+    dockerContext: ./ml-service
+    dockerfilePath: ./ml-service/Dockerfile
+    healthCheckPath: /ready
+    envVars:
+      - fromGroup: medcodeai-inference-auth
+      - key: PORT
+        value: "10000"
+
+  - type: web
+    name: medcodeai-backend
+    runtime: docker
+    branch: deployment/phase14-public-https
+    region: oregon
+    plan: free
+    autoDeployTrigger: 'off'
+    dockerContext: ./backend
+    dockerfilePath: ./backend/Dockerfile
+    healthCheckPath: /api/v1/health/db
+    envVars:
+      - fromGroup: medcodeai-inference-auth
+      - key: BACKEND_IMAGE
+        value: render
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "10000"
+      - key: DATABASE_URL
+        sync: false
+      - key: DIRECT_URL
+        sync: false
+      - key: DEMO_DB_ENDPOINT
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: CORS_ORIGINS
+        sync: false
+      - key: MEDICAL_UPLOAD_STORAGE
+        value: postgres
+      - key: CLAIM_WORKER_ENABLED
+        value: "false"
+      - key: EXPOSE_INSTANCE_ID
+        value: "false"
+      - key: REDIS_MODE
+        value: required
+      - key: REDIS_CONNECT_TIMEOUT_MS
+        value: "10000"
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: medcodeai-redis
+          property: connectionString
+      - key: ML_API_URL
+        fromService:
+          type: web
+          name: medcodeai-ml
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: ML_API_TIMEOUT_MS
+        value: "60000"
+      - key: MEDCODE_LLM_PROVIDER
+        value: openai
+      - key: MEDCODE_LLM_URL
+        value: https://api.groq.com/openai/v1/chat/completions
+      - key: MEDCODE_LLM_MODEL
+        value: openai/gpt-oss-120b
+      - key: MEDCODE_LLM_API_KEY
+        sync: false
+
+  - type: web
+    name: medcodeai-frontend
+    runtime: docker
+    branch: deployment/phase14-public-https
+    region: oregon
+    plan: free
+    autoDeployTrigger: 'off'
+    dockerContext: ./frontend
+    dockerfilePath: ./frontend/Dockerfile
+    healthCheckPath: /
+    envVars:
+      - key: PORT
+        value: "10000"
+      - key: MEDCODE_API_ORIGIN
+        fromService:
+          type: web
+          name: medcodeai-backend
+          envVarKey: RENDER_EXTERNAL_URL

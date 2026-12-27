@@ -12,8 +12,13 @@ from app.schemas import ServiceError
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
-    api = FastAPI(title="MedCodeAI Inference", version=__version__, redoc_url=None)
-    api.state.settings = settings or Settings.from_env()
+    settings = settings or Settings.from_env()
+    api = FastAPI(
+        title="MedCodeAI Inference", version=__version__, redoc_url=None,
+        docs_url="/docs" if settings.enable_docs else None,
+        openapi_url="/openapi.json" if settings.enable_docs else None,
+    )
+    api.state.settings = settings
     api.state.registry = ModelRegistry(api.state.settings)
 
     @api.exception_handler(Failure)
@@ -39,5 +44,5 @@ if __name__ == "__main__":
     config = app.state.settings
     uvicorn.run(
         app, host=str(config.host), port=config.port, log_level=config.log_level,
-        access_log=False, proxy_headers=False,
+        access_log=False, proxy_headers=False, workers=1,
     )

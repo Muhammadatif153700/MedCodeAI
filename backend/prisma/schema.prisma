@@ -220,11 +220,20 @@ model MedicalRecord {
   encounter  Encounter    @relation(fields: [encounterId], references: [id], onDelete: Restrict)
   uploader   User         @relation("UploadedRecords", fields: [uploadedBy], references: [id], onDelete: Restrict)
   aiAnalyses AiAnalysis[]
+  fileBlob   MedicalRecordBlob?
 
   @@index([encounterId])
   @@index([uploadedBy])
   @@index([status])
   @@map("medical_records")
+}
+
+model MedicalRecordBlob {
+  recordId Int           @id @map("record_id")
+  content  Bytes
+  record   MedicalRecord @relation(fields: [recordId], references: [id], onDelete: Cascade)
+
+  @@map("medical_record_blobs")
 }
 
 // ============================================================================

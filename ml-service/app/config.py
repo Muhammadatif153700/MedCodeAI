@@ -16,6 +16,7 @@ class Settings(BaseModel):
     model_dir: Path = ROOT / "artifacts"
     token: SecretStr | None = None
     log_level: Literal["debug", "info", "warning", "error", "critical"] = "info"
+    enable_docs: bool = True
     compatibility_pin: Digest | None = None
     denial_risk_pin: Digest | None = None
 
@@ -44,6 +45,7 @@ class Settings(BaseModel):
             "model_dir": "ML_MODEL_DIR",
             "token": "ML_SERVICE_TOKEN",
             "log_level": "ML_LOG_LEVEL",
+            "enable_docs": "ML_ENABLE_DOCS",
             "compatibility_pin": "ML_COMPATIBILITY_MANIFEST_SHA256",
             "denial_risk_pin": "ML_DENIAL_RISK_MANIFEST_SHA256",
         }

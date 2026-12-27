@@ -6,6 +6,7 @@ node_modules/
 .env.*
 !.env.example
 !.env.test.example
+!backend/.env.demo.example
 .env.groq
 !.env.groq.example
 

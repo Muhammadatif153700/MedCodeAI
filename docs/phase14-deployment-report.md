@@ -1,0 +1,98 @@
+# Deliverable 5 — MedCodeAI on Render
+
+**2026-12-28: Deployment prepared locally. Public HTTPS, hosted acceptance, and screenshots are pending account setup and approval of the dedicated Neon target.**
+
+## Source and architecture
+
+`git fetch origin dev` confirmed baseline `fa6978e1ad55cd1163edbf1018a61f131d820375`. The deployment checkpoint is on `deployment/phase14-public-https`. Render builds the Dockerfiles in [`render.yaml`](../render.yaml); local development still uses [`docker-compose.yml`](../docker-compose.yml).
+
+| Resource | Configuration |
+| --- | --- |
+| `medcodeai-frontend` | Free Next.js Docker web service, managed HTTPS. Render supplies the backend origin at build time; the image builds with `NEXT_PUBLIC_API_BASE_URL` set to that origin plus `/api/v1`. |
+| `medcodeai-backend` | Free Docker web service. Nginx binds Render's `PORT` and round-robins to independent Express processes bound to container loopback. The supervisor drains Nginx then both APIs on SIGTERM; the API replicas do not run claim workers. |
+| `medcodeai-ml` | One FastAPI process, with both pinned v2 models, docs disabled, and authenticated inference. Free web services cannot receive Render private traffic, so Express uses the ML service's managed HTTPS origin and a dedicated bearer token. |
+| `medcodeai-redis` | Same-region Free Render Key Value; Redis-compatible internal `redis://` URL, external access disabled, no-eviction policy. Redis remains required for shared limiting and cache behavior. |
+| Neon and Groq | Dedicated synthetic PostgreSQL database. A separate `bytea` table stores uploads in the same transaction as metadata and audit; storage is shared and durable across API restarts. Existing local files keep the filesystem path. Groq is accessed by Express only. |
+
+The Blueprint creates no paid resources. Render Free has cold starts, shared quotas and a 512 MB web-service memory limit. Render Key Value's Free tier loses cache and rate-limit counters on restart. Confirm the API container has enough memory during a real PDF/Groq demo; its two processes share the same instance and failure domain.
+
+## Local verification
+
+| Check | Result |
+| --- | --- |
+| `render.yaml` against [Render's current JSON Schema](https://render.com/schema/render.yaml.json) and `docker compose config --no-env-resolution --quiet` | Passed. Render workspace validation is part of the Dashboard creation step. |
+| `docker build --check ./backend`, `./frontend` and `./ml-service` | All three Dockerfiles passed, with no warnings. |
+| Next.js `npm run build` with an HTTPS API fixture, and `npm run test:redux` | Production build passed; the compiled browser assets contain the configured HTTPS API base; 9 Redux checks passed. |
+| Production `node src/server.js` with isolated Docker Redis | Express and `/api/v1/health/redis` worked without connecting to PostgreSQL. |
+| Prisma `validate`, `generate`, and offline `migrate diff --from-schema-datamodel … --to-schema-datamodel … --script` | Passed; generated SQL matches the additive upload table and foreign key. No PostgreSQL connection or database writes were performed. The demo guard accepted one syntactically correct fixture and rejected five invalid targets before connecting. |
+| Targeted Jest: records, route registration, Bloom, Groq and seed | 50 passed; the route registration test confirmed **117 API operations**. `node scripts/validate-openapi.js` confirmed the 34-operation Swagger subset. |
+| `render_models.py pack`, `pip check`, and `pytest -q tests/test_api.py tests/test_registry.py` | All four approved artifact digests verified, and one-at-a-time byte modifications were rejected for all four. No broken requirements in the pinned local environment; 71 targeted FastAPI tests passed. A local FastAPI HTTP test loaded the two approved v2 models, accepted both authenticated requests, rejected unauthenticated requests and returned 404 for docs. |
+
+The initial full Docker builds reached dependency downloads and timed out locally. Longer local retries were started. The Render builds and hosted request distribution remain unverified.
+
+## Owner setup
+
+1. **Publish the branch** from the repository root:
+
+   ```powershell
+   git push -u origin deployment/phase14-public-https
+   ```
+
+2. **Create an isolated Neon target.** Sign in at [Neon Console](https://console.neon.tech), choose **New Project**, and use an empty Free project dedicated to Deliverable 5. Do not branch from a database with existing data. Use database name `medcodeai_demo` and owner `medcodeai_demo_owner`. Neon normally creates the `<database>_owner` role when a project is initialized with that database name. If the setup wizard uses a default database, use **Postgres database → Roles → Add role** and **Databases → Add database**, selecting the new owner. The separate project is the isolation boundary for this migration-capable account. Do not enter a payment method or upgrade.
+
+3. **Confirm the endpoint before writes.** In the new Neon project select **Connect**, then the demo branch, database and role. Copy the pooled string to `DATABASE_URL` and switch pooling off to obtain `DIRECT_URL`; both must use `sslmode=require`. For the pooled URL, append `&connection_limit=2` if not already configured so each API process uses a small pool. `DEMO_DB_ENDPOINT` is the `ep-…` ID from that direct hostname. Keep the strings private. Copy `backend/.env.demo.example` to `backend/.env.demo` and enter the three settings plus three strong, distinct passwords for `SEED_ADMIN_PASSWORD`, `SEED_STAFF_PASSWORD` and `SEED_PENDING_PASSWORD`. Use private values without shell or dotenv quoting ambiguities; do not upload this file to Render.
+
+   Before running the two write commands, confirm that this endpoint belongs to the newly created, empty demo project. The wrapper checks both URL targets, runs `SELECT current_database(), current_user` on both connections, and requires explicit write confirmation. On a fresh database, initial `status` can report unapplied migrations with a nonzero exit status. The final `status` must say the schema is up to date.
+
+   ```powershell
+   Set-Location backend
+   npm ci
+   npm run prisma:generate
+   node scripts/render-demo-db.js verify
+   node scripts/render-demo-db.js status
+   node scripts/render-demo-db.js deploy --confirm-demo
+   node scripts/render-demo-db.js status
+   node scripts/render-demo-db.js seed --confirm-demo
+   Set-Location ..
+   ```
+
+   `deploy` invokes `prisma migrate deploy`. The four accepted migrations are unchanged; `20261228000000_medical_record_blobs` adds only the upload table and foreign key. Seed is a one-time operator command using the repository's synthetic fixtures, with no startup seed or reset. Demo logins:
+
+   | Role | Account | Password setting |
+   | --- | --- | --- |
+   | ADMIN | `admin.demo@medcodeai.local` | `SEED_ADMIN_PASSWORD` |
+   | CODER | `coder1.demo@medcodeai.local` | `SEED_STAFF_PASSWORD` |
+   | REVIEWER | `reviewer1.demo@medcodeai.local` | `SEED_STAFF_PASSWORD` |
+   | BILLING_SPECIALIST | `billing1.demo@medcodeai.local` | `SEED_STAFF_PASSWORD` |
+
+4. **Create the Blueprint.** Sign in at [Render Dashboard](https://dashboard.render.com). Choose **New → Blueprint**, connect GitHub and authorize Render for `Muhammadatif153700/MedCodeAI`, then choose **Connect**. Select **Branch** `deployment/phase14-public-https` and **Blueprint Path** `render.yaml`. Verify all four resources are Free and that Render will create new demo resources, rather than adopting unrelated existing resources. The initial form prompts for these backend settings:
+
+   | Key | What to enter |
+   | --- | --- |
+   | `DATABASE_URL`, `DIRECT_URL`, `DEMO_DB_ENDPOINT` | The approved Neon settings from step 3. |
+   | `MEDCODE_LLM_API_KEY` | The approved Groq API key. If needed, use **API Keys → Create API Key** in [Groq Console](https://console.groq.com/keys). |
+   | `CORS_ORIGINS` | The exact Render frontend origin if already assigned. Otherwise temporarily enter the reserved placeholder `https://frontend.example.invalid`; cross-origin browser requests will remain blocked until step 6. |
+
+   Choose **Deploy Blueprint**. Render generates `JWT_SECRET` and the shared `ML_SERVICE_TOKEN`. The Blueprint sets `NODE_ENV`, `PORT`, `REDIS_MODE`, `REDIS_URL`, `MEDICAL_UPLOAD_STORAGE`, `ML_API_URL`, `ML_API_TIMEOUT_MS`, `MEDCODE_API_ORIGIN`, and the Groq provider/model/URL. Leave those values and the disabled claim workers and production instance header as configured. Key Value is created and wired by the Blueprint; no storage account is needed.
+
+5. **Provision the models securely.** From the repo root on the machine holding the four approved files:
+
+   ```powershell
+   $bundle = Join-Path $env:TEMP 'medcodeai-models.json'
+   py -3.14 .\ml-service\render_models.py pack $bundle
+   ```
+
+   A successful pack checks all four digests. In Render, open **medcodeai-ml → Environment → Secret Files → Add file**. Set **File name** to `medcodeai-models.json` and paste the contents from the local bundle into **Contents**. Select **Done → Save, rebuild, and deploy**. The first ML deployment may fail before this file exists. The runtime rechecks the approved digests, then loads the two models with a single Uvicorn process. Confirm the ML service is **Live** and its HTTPS `/ready` returns `ready: true` for both v2 models. `/docs` and `/openapi.json` should return 404; a valid inference request without the token should return 401. Delete the temporary local bundle after setup.
+
+6. **Finish HTTPS and CORS.** Open **medcodeai-frontend** in Render and copy the HTTPS URL from the service header. Use that exact origin in **medcodeai-backend → Environment → Edit → CORS_ORIGINS**, with no trailing slash. Choose **Save and deploy**. This is a backend redeploy only. If the frontend's first build ran before the backend URL reference was populated, check `MEDCODE_API_ORIGIN` in **medcodeai-frontend → Environment** and choose **Manual Deploy → Deploy latest commit** after the reference is present. A changed backend URL requires a frontend rebuild. Do not substitute a localhost URL. In each service's **Events** and **Logs** confirm the deployment is Live. Open the frontend service-header URL in a browser; warm the ML `/ready` first if it has been idle.
+
+## Acceptance evidence to record once live
+
+- Frontend HTTPS page, browser API requests to the correct HTTPS backend, and CORS allowing the exact frontend origin and rejecting a different origin. Confirm the production docs and debug instance header are absent.
+- Backend `/api/v1/health`, `/api/v1/health/db`, `/api/v1/health/redis` and `/api/v1/health/bloom`; ML `/health` and `/ready`. Send ten consecutive API health requests and count `upstream=127.0.0.1:5101` and `upstream=127.0.0.1:5102` in Render backend logs. Confirm Render supplies the expected forwarding chain for shared rate limiting before reporting it verified.
+- Browser: all four roles, registration/approval, patient/provider/encounter management, sandbox TXT and PDF uploads, Groq coding, review, validation and denial risk, reimbursement, simulated claims, dashboard, PDF reporting, chatbot, audit, and JWT revocation. Restart the backend via a redeploy, then retrieve the same uploaded record and compare bytes. Use only synthetic data and redact tokens, connection settings and credentials from screenshots.
+- Record verified URLs, deploy commit, migration status and screenshots here. Historical local evidence is in [final requirements compliance](final-requirements-compliance.md); it is separate from hosted acceptance.
+
+## Rollback
+
+For a first deployment, disable Blueprint auto-sync under **Blueprint → Settings** and suspend the public web services in **Settings**. Keep the Neon database and Redis resources. For later deployments use **Events → last verified deploy → Rollback** for the affected Docker services. Prefer a known image that already supports PostgreSQL-backed uploads; older local-only images cannot retrieve those records. Preserve the additive migration and uploaded bytes. Before deploying subsequent migrations, verify the Neon restore option for the dedicated project. Do not reset or reverse schema changes during an application rollback.

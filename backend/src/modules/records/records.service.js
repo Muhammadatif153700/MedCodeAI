@@ -2,10 +2,12 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { prisma } = require('../../config/prisma');
+const { env } = require('../../config/env');
 const ApiError = require('../../utils/ApiError');
 const { AuditService, AUDIT_ACTIONS, AUDIT_ENTITIES } = require('../audit');
 
 const ROOT = path.resolve(process.env.MEDICAL_UPLOAD_DIR || path.join(process.cwd(), 'storage', 'medical-records'));
+const DB_STORAGE_PATH = 'postgres:medical_record_blobs';
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const fail = (code, message, status = 400) => new ApiError(status, code, message);
 const audit = (tx, user, action, id, ip) => AuditService.log({
@@ -50,10 +52,12 @@ async function upload(body, user, ip) {
   const encounter = await prisma.encounter.findUnique({ where: { id: body.encounterId } });
   if (!encounter) throw fail('ENCOUNTER_NOT_FOUND', 'Encounter not found', 404);
   if (!['OPEN', 'CODING_IN_PROGRESS'].includes(encounter.status)) throw fail('ENCOUNTER_LOCKED', 'Encounter no longer accepts records', 409);
-  await fs.mkdir(ROOT, { recursive: true, mode: 0o700 });
-  const filename = crypto.randomUUID() + extension;
-  const filePath = path.join(ROOT, filename);
-  await fs.writeFile(filePath, bytes, { flag: 'wx', mode: 0o600 });
+  const storeInDb = env.MEDICAL_UPLOAD_STORAGE === 'postgres';
+  const filePath = storeInDb ? DB_STORAGE_PATH : path.join(ROOT, crypto.randomUUID() + extension);
+  if (!storeInDb) {
+    await fs.mkdir(ROOT, { recursive: true, mode: 0o700 });
+    await fs.writeFile(filePath, bytes, { flag: 'wx', mode: 0o600 });
+  }
   try {
     const record = await prisma.$transaction(async tx => {
       const current = await tx.encounter.findUnique({ where: { id: body.encounterId } });
@@ -61,12 +65,13 @@ async function upload(body, user, ip) {
       const created = await tx.medicalRecord.create({ data: {
         encounterId: body.encounterId, uploadedBy: user.id, filePath, fileType: body.mimeType,
       } });
+      if (storeInDb) await tx.medicalRecordBlob.create({ data: { recordId: created.id, content: bytes } });
       await audit(tx, user, AUDIT_ACTIONS.RECORD_UPLOADED, created.id, ip);
       return created;
     });
     return safeRecord(record);
   } catch (error) {
-    await fs.unlink(filePath).catch(() => {});
+    if (!storeInDb) await fs.unlink(filePath).catch(() => {});
     throw error;
   }
 }
@@ -90,8 +95,16 @@ async function list(query = {}) {
 }
 async function download(id) {
   const record = await find(id);
-  try { return { record, bytes: await fs.readFile(checkedPath(record.filePath)) }; }
-  catch { throw fail('FILE_UNAVAILABLE', 'Stored medical record is unavailable', 503); }
+  try {
+    if (record.filePath === DB_STORAGE_PATH) {
+      const blob = await prisma.medicalRecordBlob.findUnique({ where: { recordId: record.id } });
+      if (!blob) throw new Error('Missing medical record blob');
+      return { record, bytes: Buffer.from(blob.content) };
+    }
+    return { record, bytes: await fs.readFile(checkedPath(record.filePath)) };
+  } catch {
+    throw fail('FILE_UNAVAILABLE', 'Stored medical record is unavailable', 503);
+  }
 }
 async function update(id, body, user, ip) {
   return safeRecord(await prisma.$transaction(async tx => {
@@ -119,7 +132,7 @@ async function remove(id, user, ip) {
     await audit(tx, user, AUDIT_ACTIONS.RECORD_DELETED, id, ip);
     return record;
   });
-  await fs.unlink(checkedPath(existing.filePath)).catch(() => {});
+  if (existing.filePath !== DB_STORAGE_PATH) await fs.unlink(checkedPath(existing.filePath)).catch(() => {});
   return true;
 }
 module.exports = { upload, get, list, download, update, remove, find, safeRecord, checkedPath };
