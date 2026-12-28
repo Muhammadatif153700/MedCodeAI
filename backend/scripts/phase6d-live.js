@@ -212,8 +212,9 @@ async function serve(config) {
 async function run(mode) {
   if (mode === 'integrity') {
     const { target, verify } = require('./phase6c-target');
-    await verify(target({ coldStart: true }));
-    console.log('Verified medcodeai_test: both catalogs current, four migrations, 27 tables, 34 FKs, five custom constraints.');
+    const result = await verify(target({ coldStart: true }));
+    console.log(`Verified medcodeai_test: both catalogs current, ${result.applied.length} migrations, ` +
+      `${result.applicationTables} tables, ${result.foreignKeys} FKs, ${result.customConstraints.length} custom constraints.`);
     return;
   }
   assert(['txt', 'pdf', 'chat', 'benchmark', 'serve'].includes(mode));

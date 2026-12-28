@@ -57,7 +57,7 @@ Run all isolated database operations through the guarded npm scripts in `backend
 | `npm --prefix backend run test:db:migrate:deploy` | Runs local Prisma migrate deploy against the verified disposable database; requires approval |
 | `npm --prefix backend run test:db:migrate:status` | Runs local Prisma migrate status against the verified disposable database |
 | `npm --prefix backend run test:db:seed` | Runs `node prisma/seed.js` against the verified disposable database |
-| `npm --prefix backend run test:db:integrity` | Requires the current 27-table application schema, migration ledger, all three checksums, five custom constraints, security columns, validation relations and indexes |
+| `npm --prefix backend run test:db:integrity` | Requires the current 28-table application schema, all five migration checksums, five custom constraints, security columns, validation objects and blob storage constraints |
 | `npm --prefix backend run test:integration` | Runs 12 PostgreSQL suites sequentially. Requires a current schema and seeded fixtures. Creates and cleans up synthetic data. |
 
 ### Schema stages and approval boundary
@@ -67,7 +67,9 @@ Run all isolated database operations through the guarded npm scripts in `backend
 | `EMPTY` | 0 / 0 | None |
 | `INITIAL` | 26 / 27 | `20261125000000_init` |
 | `PRE_FRESHNESS` | 26 / 27 | Initial + `20261127000000_phase9b_security_hardening` |
-| `CURRENT` | 27 / 28 | Both earlier migrations + `20261223000000_validation_freshness` |
+| `PRE_ML` | 27 / 28 | `PRE_FRESHNESS` + `20261223000000_validation_freshness` |
+| `PRE_BLOB` | 27 / 28 | `PRE_ML` + `20261223010000_validation_ml_evidence` |
+| `CURRENT` | 28 / 29 | `PRE_BLOB` + `20261228000000_medical_record_blobs` |
 
 `DRIFT` blocks the runner. Investigate any unexpected inventory, unfinished or rolled-back migration, checksum mismatch, missing constraint, or inconsistent target. `verify` accepts known intermediate stages. `integrity`, `seed` and `integration` require `CURRENT`. Use the npm runner; direct integration Jest execution lacks its verified target marker.
 

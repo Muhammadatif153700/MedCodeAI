@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const { PrismaClient } = require('@prisma/client');
 const { readTestEnv } = require('../src/config/testDbGuard');
-const { assess, assertCompatible, readCatalog } = require('./database-contract');
+const { assess, assertCompatible, migrations, readCatalog } = require('./database-contract');
 
 // Additional restriction for the approved demonstration, on top of testDbGuard.
 function target({ coldStart = false } = {}) {
@@ -17,10 +17,10 @@ async function verify(env) {
     try {
       const result = assess(await readCatalog(db, 'medcodeai_test'));
       assertCompatible(result);
-      assert.equal(result.applied.length, 4);
+      assert.equal(result.applied.length, migrations.length);
       assert.equal(result.customConstraints.length, 5);
-      assert.equal(result.applicationTables, 27);
-      assert.equal(result.foreignKeys, 34);
+      assert.equal(result.applicationTables, 28);
+      assert.equal(result.foreignKeys, 35);
       return result;
     } finally {
       await db.$disconnect();
@@ -28,6 +28,7 @@ async function verify(env) {
   };
   const [pooled, direct] = await Promise.all([env.DATABASE_URL, env.DIRECT_URL].map(inspect));
   assert.deepEqual(pooled, direct);
+  return pooled;
 }
 
 module.exports = { target, verify };
