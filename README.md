@@ -85,7 +85,7 @@ See [submission preparation](docs/submission-preparation.md) for the final gap c
    npm run test:db:migrate:deploy # Deploy migrations to isolated test DB
    npm run test:db:migrate:status # Check migration status on isolated test DB
    npm run test:db:seed           # Run idempotent seed on isolated test DB
-   npm run test:db:integrity      # Require 27 app tables, 4 migrations, 5 custom constraints and validation-run schema
+   npm run test:db:integrity      # Require 28 app tables, 5 migrations, 5 custom constraints and the current schema
    npm run test:db:upgrade        # Verify existing-data upgrade on medcodeai_upgrade_test (.env.upgrade.test)
    ```
 8. API Documentation & Postman (`Phase 9E`):

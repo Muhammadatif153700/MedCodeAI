@@ -8,7 +8,9 @@ const migrations = [
   '20261127000000_phase9b_security_hardening',
   '20261223000000_validation_freshness',
   '20261223010000_validation_ml_evidence',
+  '20261228000000_medical_record_blobs',
 ];
+const states = ['EMPTY', 'INITIAL', 'PRE_FRESHNESS', 'PRE_ML', 'PRE_BLOB', 'CURRENT'];
 const onDisk = fs.readdirSync(directory, { withFileTypes: true })
   .filter(entry => entry.isDirectory() || entry.isSymbolicLink()).map(entry => entry.name).sort();
 if (onDisk.join('/') !== migrations.join('/')) throw new Error('Unexpected migration inventory');
@@ -58,6 +60,15 @@ function contract(stage) {
   };
   for (const [key, spec] of Object.entries(phase3)) columns[key] = stage >= 3 ? spec : null;
   columns['validation_runs.ml_evidence'] = stage >= 4 ? ['jsonb', true] : null;
+  columns['medical_record_blobs.record_id'] = stage >= 5 ? ['int4', false] : null;
+  columns['medical_record_blobs.content'] = stage >= 5 ? ['bytea', false] : null;
+  if (stage >= 5) {
+    constraints.push({
+      table: 'medical_record_blobs', name: 'medical_record_blobs_pkey', definition: 'PRIMARY KEY (record_id)',
+    });
+    // PostgreSQL creates this backing index implicitly; there is no CREATE INDEX in the SQL.
+    indexes.push({ table: 'medical_record_blobs', name: 'medical_record_blobs_pkey', unique: true, keys: 'record_id' });
+  }
   return { tables, constraints, indexes, columns };
 }
 
@@ -126,7 +137,7 @@ function assess({ identity, tables, history, columns, constraints, indexes }) {
       problems.push('validation_runs_pkey');
     }
   }
-  const state = problems.length ? 'DRIFT' : ['EMPTY', 'INITIAL', 'PRE_FRESHNESS', 'PRE_ML', 'CURRENT'][stage];
+  const state = problems.length ? 'DRIFT' : states[stage];
   return {
     database: identity.db, state, applicationTables: app.length, totalTables: tables.length,
     applied, pending: migrations.filter(name => !applied.some(m => m.name === name && m.valid)),
@@ -137,7 +148,7 @@ function assess({ identity, tables, history, columns, constraints, indexes }) {
 }
 
 function assertCompatible(report, requireCurrent = true) {
-  const allowed = requireCurrent ? ['CURRENT'] : ['EMPTY', 'INITIAL', 'PRE_FRESHNESS', 'PRE_ML', 'CURRENT'];
+  const allowed = requireCurrent ? ['CURRENT'] : states;
   if (!allowed.includes(report.state)) {
     throw new Error('Database schema verification failed');
   }
