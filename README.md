@@ -1,6 +1,12 @@
 # MedCodeAI
 AI-Powered Medical Coding and Claim Validation System
 
+## Hosted academic demo
+
+Open the [Render workspace](https://medcodeai-frontend.onrender.com/login) and sign in with an approved demo account. Use synthetic data only. The [Express API health check](https://medcodeai-backend.onrender.com/api/v1/health) and [FastAPI model readiness check](https://medcodeai-ml.onrender.com/ready) are public; inference requires a server credential.
+
+The hosted stack uses three Docker web services, Render Key Value, and a dedicated Neon database. Nginx routes requests to two Express processes, and medical uploads are stored in Neon. Claim follow-up uses the simulator and is polled manually. When a Free service has been idle, allow it to wake up before running the demo. See the [Render runbook and acceptance results](docs/phase14-deployment-report.md) for Blueprint setup, model provisioning, evidence, and known limitations.
+
 ## Frontend
 
 The shared Next.js workspace is in `frontend/`. See the [frontend development guide](docs/frontend-development-guide.md) for local startup, authentication, shared components and module ownership. Use the [API contract](docs/frontend-api-contract.md) when building feature screens.
