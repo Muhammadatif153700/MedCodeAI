@@ -364,8 +364,9 @@ html:has(.landing) { scroll-behavior: smooth; }
   overflow: hidden; text-align: center; background-color: #0f231d;
   background-image: radial-gradient(ellipse at 50% 43%, #27534299, transparent 55%),
     radial-gradient(ellipse at 85% 15%, #9c865478, transparent 44%), radial-gradient(ellipse at 7% 88%, #2c5e4b88, transparent 55%);
-  animation: landing-intro var(--splash-duration, 2400ms) ease both;
+  animation: landing-intro var(--splash-duration, 3600ms) ease both;
 }
+html[data-landing-intro-seen] .landing-splash[data-scope=landing] { display: none; }
 .landing-splash[data-scope=workspace] {
   background-image: radial-gradient(ellipse at 50% 43%, #2b5a4899, transparent 55%),
     radial-gradient(ellipse at 12% 16%, #9c86546b, transparent 44%), radial-gradient(ellipse at 90% 86%, #2c5e4b88, transparent 55%);
@@ -387,7 +388,7 @@ html:has(.landing) { scroll-behavior: smooth; }
 .splash-skip { position: absolute; z-index: 1; right: 17px; top: 16px; border: 1px solid #e2d4a870; border-radius: 10px; padding: 8px 11px; color: #f0e8d2; font-size: 12px; background: #ffffff0d; }
 .splash-skip kbd { margin-left: 5px; color: #f0dfb0; }
 .splash-progress { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: #ffffff12; }
-.splash-progress i { display: block; width: 100%; height: 100%; background: linear-gradient(90deg, #b79a5d, #e7d5a3 55%, #9ad4b1); transform-origin: left; animation: splash-progress var(--splash-duration, 2400ms) linear both; }
+.splash-progress i { display: block; width: 100%; height: 100%; background: linear-gradient(90deg, #b79a5d, #e7d5a3 55%, #9ad4b1); transform-origin: left; animation: splash-progress var(--splash-duration, 3600ms) linear both; }
 @keyframes landing-intro { 0%, 84% { opacity: 1; visibility: visible; } 100% { opacity: 0; visibility: hidden; } }
 @keyframes splash-progress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 @keyframes splash-reveal { from { opacity: 0; transform: translateY(12px) scale(.97); } }

@@ -20,10 +20,11 @@ export const metadata = {
 };
 
 const theme = `try{const t=localStorage.getItem('medcode-theme');if(['light','dark','system'].includes(t))document.documentElement.dataset.theme=t}catch{}`;
+const landingIntro = `try{if(sessionStorage.getItem('medcodeai-intro-seen')==='1'||matchMedia('(prefers-reduced-motion: reduce)').matches)document.documentElement.dataset.landingIntroSeen='1'}catch{}`;
 
 export default function RootLayout({ children }) {
   return <html lang="en" data-scroll-behavior="smooth" suppressHydrationWarning>
-    <head><script dangerouslySetInnerHTML={{ __html: theme }} /></head>
+    <head><script dangerouslySetInnerHTML={{ __html: theme }} /><script dangerouslySetInnerHTML={{ __html: landingIntro }} /></head>
     <body><StoreProvider><AuthProvider><ToastProvider>{children}</ToastProvider></AuthProvider></StoreProvider></body>
   </html>;
 }

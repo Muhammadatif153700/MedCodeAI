@@ -1,13 +1,14 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useAuth } from '@/context/auth-context';
 import { BrandSymbol } from '@/components/layout/brand';
 import { hasSeenIntro, markIntroSeen } from '@/lib/intro-session';
 import { site } from '@/config/site';
 import { DataNetwork, Pulse } from './visuals';
 
-const DURATION = 2400;
+const DURATIONS = { landing: 3600, workspace: 2400 };
+const useIsomorphicLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 const copies = {
   landing: {
     aria: 'Skip introduction',
@@ -24,26 +25,28 @@ const live = new Set();
 
 export function SplashScreen({ scope = 'landing' }) {
   const { user } = useAuth();
-  const [visible, setVisible] = useState(false);
+  // Start visible so the first visit paints the splash over the page before content appears.
+  const [visible, setVisible] = useState(true);
+  const decided = useRef(false);
   const button = useRef(null);
   const previousFocus = useRef(null);
   const copy = copies[scope];
+  const duration = DURATIONS[scope] ?? DURATIONS.landing;
 
-  useEffect(() => {
-    if (scope === 'landing' && user) { markIntroSeen('landing'); return; }
-    if (scope === 'workspace' && !user) return;
-    if (visible || live.has(scope) || hasSeenIntro(scope)) return;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { markIntroSeen(scope); return; }
+  useIsomorphicLayoutEffect(() => {
+    if (scope === 'landing' && user) { markIntroSeen('landing'); setVisible(false); return; }
+    if (scope === 'workspace' && !user) { setVisible(false); return; }
+    // Strict Mode re-runs mount effects in development; decide only once per mount.
+    if (decided.current) return;
+    decided.current = true;
+    if (live.has(scope) || hasSeenIntro(scope)) { setVisible(false); return; }
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { markIntroSeen(scope); setVisible(false); return; }
     // Mark at display time so reloading mid-intro cannot replay it in this tab.
-    let frame = requestAnimationFrame(() => {
-      if (live.has(scope)) return;
-      live.add(scope);
-      markIntroSeen(scope);
-      previousFocus.current = document.activeElement;
-      setVisible(true);
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [scope, user, visible]);
+    live.add(scope);
+    markIntroSeen(scope);
+    previousFocus.current = document.activeElement;
+    setVisible(true);
+  }, [scope, user]);
 
   useEffect(() => {
     if (!visible || (scope === 'workspace' && !user)) return;
@@ -61,7 +64,7 @@ export function SplashScreen({ scope = 'landing' }) {
     };
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
     const reduce = () => { if (motion.matches) finish(); };
-    const timer = window.setTimeout(finish, DURATION);
+    const timer = window.setTimeout(finish, duration);
     motion.addEventListener('change', reduce);
     skip.addEventListener('click', finish);
     return () => {
@@ -69,11 +72,11 @@ export function SplashScreen({ scope = 'landing' }) {
       motion.removeEventListener('change', reduce);
       skip.removeEventListener('click', finish);
     };
-  }, [visible, user, scope]);
+  }, [duration, visible, user, scope]);
 
   if (!visible) return null;
   return <button type="button" ref={button} className="landing-splash" data-scope={scope}
-    aria-label={copy.aria} style={{ '--splash-duration': `${DURATION}ms` }}
+    aria-label={copy.aria} style={{ '--splash-duration': `${duration}ms` }}
     onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); button.current.click(); } }}
     onBlur={() => { live.delete(scope); setVisible(false); }}>
     <span className="splash-skip">Skip intro <kbd>Esc</kbd></span>
