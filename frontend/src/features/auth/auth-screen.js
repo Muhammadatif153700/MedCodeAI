@@ -10,21 +10,17 @@ import { Button, Input } from '@/components/ui/controls';
 import { ErrorState } from '@/components/ui/surfaces';
 import { useAuth } from '@/context/auth-context';
 import { register } from '@/services/auth';
+import { DataNetwork, Pulse } from '@/components/landing/visuals';
 
 function WorkflowPanel() {
   return <aside className="auth-panel" aria-label="About MedCodeAI">
-    <Brand caption="" />
-    <svg aria-hidden="true" className="contours" viewBox="0 0 800 1024" preserveAspectRatio="none">
-      {[0,370].map(y => <g key={y} transform={`translate(0 ${y})`}>
-        <path d="M-20 150 C180 135 260 280 510 178 S810 245 880 140"/>
-        <path d="M-20 305 C220 325 245 175 490 265 S735 310 850 264"/>
-      </g>)}
-      <path d="M138 388h30m-15-15v30m316 505h30m-15-15v30"/>
-      <circle cx="650" cy="355" r="26"/><circle cx="650" cy="355" r="12"/>
-    </svg>
+    <Link className="auth-home" href="/" aria-label="MedCodeAI home"><Brand caption="" /></Link>
+    <DataNetwork className="auth-network" />
     <div className="auth-panel-content">
-      <h2>Validate coding before<br /> the claim goes out.</h2>
+      <p className="auth-kicker">Clinical coding intelligence</p>
+      <h2>Intelligent Coding.<br /> <span>Confident Claims.</span></h2>
       <p>AI-assisted coding and pre-claim verification for clinical coding teams, billing specialists and reviewers.</p>
+      <Pulse className="auth-pulse" />
     </div>
     <div className="auth-panel-footer"><ShieldCheck size={16} /> Synthetic data only <BookOpen size={16} /> ICD-10, CPT &amp; HCPCS</div>
   </aside>;
@@ -70,7 +66,7 @@ export function AuthScreen({ mode }) {
   return <main className="auth-layout">
     <WorkflowPanel />
     <div className="auth-side">
-      <div className="auth-toolbar"><div className="mobile-brand"><Brand caption="" /></div><ThemeSwitch /></div>
+      <div className="auth-toolbar"><Link className="mobile-brand" href="/" aria-label="MedCodeAI home"><Brand caption="" /></Link><ThemeSwitch /></div>
       <div className="auth-form-area">
         {user ? <>
           <h1>You’re signed in</h1><p className="muted">Continue to your MedCodeAI workspace.</p>

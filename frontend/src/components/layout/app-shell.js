@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import { Bot, ChevronLeft, ChevronRight, LogOut, Menu, UserRound, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, House, LogOut, Menu, UserRound, X } from 'lucide-react';
 import { useAuth } from '@/context/auth-context';
 import { selectRailCollapsed, toggleRail } from '@/store/workspace-slice';
 import { groups, roleLabels, routeFor, routes } from '@/lib/navigation';
@@ -12,6 +12,8 @@ import { ThemeSwitch } from './theme-switch';
 import { Dialog } from '@/components/ui/dialog';
 import { Skeleton } from '@/components/ui/surfaces';
 import { AccessDenied } from './route-message';
+import { BrandSymbol } from './brand';
+import { markIntroSeen } from '@/lib/intro-session';
 
 function Navigation({ role, pathname, onNavigate }) {
   return <nav aria-label="Workspace modules" className="module-nav">
@@ -54,6 +56,7 @@ function ProfileMenu({ user, onLogout }) {
     <div className="profile-popover">
       <strong>{user.name}</strong><small>{roleLabels[user.role]}</small>
       <ThemeSwitch />
+      <Link href="/" onClick={() => { ref.current.open = false; }}><House size={17} aria-hidden="true" /> Project home</Link>
       <Link href="/profile" onClick={() => { ref.current.open = false; }}><UserRound size={17} aria-hidden="true" /> Profile</Link>
       <button type="button" onClick={onLogout}><LogOut size={17} aria-hidden="true" /> Sign out</button>
     </div>
@@ -65,12 +68,13 @@ export function AppShell({ children }) {
   const pathname = usePathname();
   const router = useRouter();
   const checkedPath = useRef(pathname);
+  const [signingOut, setSigningOut] = useState(false);
   const dispatch = useDispatch();
   const collapsed = useSelector(selectRailCollapsed);
   const [navPath, setNavPath] = useState(null);
   const item = routeFor(pathname);
   const mobileOpen = navPath === pathname;
-  useEffect(() => { if (!user) router.replace('/login'); }, [router, user]);
+  useEffect(() => { if (!user && !signingOut) router.replace('/login'); }, [router, signingOut, user]);
   // Detect revoked sessions even when navigating between unfinished modules.
   useEffect(() => {
     if (!user || checkedPath.current === pathname) return;
@@ -81,11 +85,17 @@ export function AppShell({ children }) {
     );
     return () => controller.abort();
   }, [api, pathname, user]);
-  if (!user) return <main className="guard"><Skeleton label="Opening sign in" /></main>;
+  if (!user) return <main className="guard"><Skeleton label={signingOut ? 'Opening project home' : 'Opening sign in'} /></main>;
   const shortcuts = ['/dashboard','/records','/coding','/validation','/payers','/reports']
     .map(routeFor).filter(route => route.roles.includes(user.role));
   if (item && !shortcuts.includes(item) && item.roles.includes(user.role)) shortcuts.splice(1, 1, item);
   const openMenu = () => setNavPath(pathname);
+  function handleSignOut() {
+    setSigningOut(true);
+    markIntroSeen();
+    void signOut();
+    router.replace('/');
+  }
   return <div className={`app-shell ${collapsed ? 'collapsed' : ''}`}>
     <svg className="canopy" aria-hidden="true" viewBox="0 0 1440 540" preserveAspectRatio="none">
       <defs><linearGradient id="teal" x2="100%" y2="55%"><stop stopColor="var(--deep)"/><stop offset="1" stopColor="var(--teal)"/></linearGradient></defs>
@@ -93,7 +103,7 @@ export function AppShell({ children }) {
     </svg>
     <a className="skip-link" href="#content">Skip to main content</a>
     <aside className="spine" aria-label="Workspace shortcuts">
-      <Link href="/dashboard" title="MedCodeAI dashboard" aria-label="MedCodeAI dashboard"><Bot size={21}/></Link>
+      <Link href="/dashboard" title="MedCodeAI dashboard" aria-label="MedCodeAI dashboard"><BrandSymbol size={21} /></Link>
       <span className="track" aria-hidden="true"/>
       <button aria-label={collapsed ? 'Expand rail' : 'Collapse rail'} title={collapsed ? 'Expand rail' : 'Collapse rail'} aria-expanded={!collapsed} onClick={() => dispatch(toggleRail())}>
         {collapsed ? <ChevronRight size={18}/> : <ChevronLeft size={18}/>}
@@ -106,7 +116,7 @@ export function AppShell({ children }) {
     <div className="app-body">
       <header className="topbar">
         <button type="button" className="brand-mark" title="All modules" aria-label="Open navigation"
-          aria-haspopup="dialog" onClick={openMenu}><Bot size={21}/><Menu size={19}/></button>
+           aria-haspopup="dialog" onClick={openMenu}><BrandSymbol size={21} /><Menu size={19} /></button>
         <nav aria-label="Quick navigation" className="quick-nav">
           {shortcuts.map(({href, title, icon: Icon}) => <Link href={href} key={href} aria-label={title}
             aria-current={item?.href === href ? 'page' : undefined}><Icon size={18}/><span>{title}</span></Link>)}
@@ -115,7 +125,7 @@ export function AppShell({ children }) {
           {item?.href === '/dashboard' ? <span>Workspace</span> : <Link href="/dashboard">Workspace</Link>}
           <ChevronRight size={14} aria-hidden="true" /><span aria-current="page">{item?.title || 'Page'}</span>
         </nav>
-        <ProfileMenu user={user} onLogout={signOut} />
+        <ProfileMenu user={user} onLogout={handleSignOut} />
       </header>
       <main id="content" tabIndex={-1} className="main-content">
         {item && !item.roles.includes(user.role) ? <AccessDenied /> : children}
