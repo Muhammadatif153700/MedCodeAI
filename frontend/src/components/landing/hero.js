@@ -1,6 +1,6 @@
-import Image from 'next/image';
 import { Activity, ArrowDown, Braces, CircleCheck, FileText, ShieldCheck } from 'lucide-react';
 import { AuthActions } from './navbar';
+import { HeroPreview } from './hero-preview';
 import { DataNetwork, Pulse } from './visuals';
 
 export function Hero() {
@@ -21,9 +21,7 @@ export function Hero() {
             <span><Activity size={15} aria-hidden="true" /> MedCodeAI workspace</span>
             <small><span className="status-dot" /> Synthetic demo</small>
           </div>
-          <Image src="/images/showcase/dashboard-phase15.webp" width={1120} height={384}
-            alt="MedCodeAI dashboard showing encounter, coding review, and denial-risk summaries for synthetic demo records"
-            sizes="(max-width: 900px) 90vw, 600px" preload />
+          <HeroPreview />
         </div>
         <div className="hero-evidence">
           <div><FileText aria-hidden="true" /><span><small>Source record</small><strong>Synthetic visit note</strong></span></div>

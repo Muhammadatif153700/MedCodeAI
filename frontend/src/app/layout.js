@@ -22,7 +22,7 @@ export const metadata = {
 const theme = `try{const t=localStorage.getItem('medcode-theme');if(['light','dark','system'].includes(t))document.documentElement.dataset.theme=t}catch{}`;
 
 export default function RootLayout({ children }) {
-  return <html lang="en" suppressHydrationWarning>
+  return <html lang="en" data-scroll-behavior="smooth" suppressHydrationWarning>
     <head><script dangerouslySetInnerHTML={{ __html: theme }} /></head>
     <body><StoreProvider><AuthProvider><ToastProvider>{children}</ToastProvider></AuthProvider></StoreProvider></body>
   </html>;

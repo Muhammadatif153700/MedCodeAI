@@ -1,5 +1,6 @@
 const base = (process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:5000/api/v1').replace(/\/+$/, '');
-const origin = new URL(base);
+const useDevProxy = process.env.NODE_ENV === 'development' && base === '/api/v1';
+const origin = new URL(base, useDevProxy ? 'http://localhost' : undefined);
 if ((!['http:', 'https:'].includes(origin.protocol)) || origin.username || origin.password ||
     origin.search || origin.hash || !origin.pathname.endsWith('/api/v1') ||
     (origin.protocol === 'http:' && !['localhost', '127.0.0.1', '[::1]'].includes(origin.hostname))) {
@@ -18,7 +19,7 @@ export class ApiError extends Error {
 
 export async function request(path, { token, method = 'GET', query, body, signal, binary = false } = {}) {
   if (!/^\/(?!\/)/.test(path) || /[?#\\]/.test(path)) throw new Error('Use an API-relative path.');
-  const url = new URL(base + path);
+  const url = new URL(base + path, useDevProxy ? window.location.origin : undefined);
   if (!url.pathname.startsWith(origin.pathname + '/')) throw new Error('Invalid API path.');
   for (const [key, value] of Object.entries(query || {})) {
     if (value !== undefined && value !== null && value !== '') url.searchParams.set(key, String(value));

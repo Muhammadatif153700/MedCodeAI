@@ -1,5 +1,7 @@
 # Phase 10 — Final AI evaluation and targeted model improvement
 
+> **Historical record (v2 classifiers).** The v2 classifier scores, pins and thresholds below are preserved as the Phase 10 evaluation record. The simulator's Bayes ceiling under v2 was about 0.77 on the held-out split, so denial-risk accuracy stayed below 0.80 and below the majority baseline. The repository's local Phase 16 build now uses v3 models (the hosted deployment was not updated by that change); see [Phase 16 — AI model accuracy](phase16-ai-accuracy.md), [the model card](../ml-service/MODEL_CARD.md) and the current [evaluation report](../ml-service/reports/evaluation.md).
+
 Date: 2026-12-25. Branch: `feature/final-ai-evaluation` (from integrated `origin/dev` at `5bbca88`). Scope: evaluation and targeted improvement only; no application redesign, workflow-gate change, Jira update, push, merge, deploy or archive.
 
 ## 1. Acceptance requirements and metric distinctions

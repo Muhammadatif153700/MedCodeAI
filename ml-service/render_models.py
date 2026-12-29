@@ -9,8 +9,8 @@ from pathlib import Path
 from tempfile import mkdtemp
 
 PINS = {
-    "compatibility": "2884c9aa0b57a127cc16f46df0f574043cb6f9f4fe24d59abb2b94492a245107",
-    "denial_risk": "0b8d9b8ee601f991cf7956d51d63dfc515c64cc7d37d51bc75e382c1c2c090fb",
+    "compatibility": "75bd3edddfff203874ca9c71d63ba5021b7240bfca9676e66294a2925871db0b",
+    "denial_risk": "7cc56c5e143cd93a306e00d7cfa97cc3945139c3b551506a4bf410d2beceabb8",
 }
 NAMES = {f"{kind}.{suffix}" for kind in PINS for suffix in ("json", "joblib")}
 

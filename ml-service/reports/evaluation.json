@@ -1,18 +1,18 @@
 {
   "scope": "Synthetic academic simulation only; no clinical or payer validation",
   "seed": 60203,
-  "dataset_sha256": "5de96ed730e4aeaa7b3dd2fbd0f6ad6a03cf72da24f8d7729642ed6fc31f9e3c",
+  "dataset_sha256": "689428293042d6de5d09c3599e49ebb6572070769b0b39f1eb828ce2ddd6a6a7",
   "sklearn": "1.10.0",
   "model_versions": {
-    "compatibility": "synthetic-compatibility-v2",
-    "denial_risk": "synthetic-denial_risk-v2"
+    "compatibility": "synthetic-compatibility-v3",
+    "denial_risk": "synthetic-denial_risk-v3"
   },
   "data": {
     "train": {
       "rows": 7000,
       "groups": 1750,
-      "denied": 1798,
-      "approved": 5202,
+      "denied": 1763,
+      "approved": 5237,
       "issues": {
         "CODE_COMPATIBILITY": 2560,
         "MISSING_MODIFIER": 1899,
@@ -35,8 +35,8 @@
     "validation": {
       "rows": 1500,
       "groups": 375,
-      "denied": 411,
-      "approved": 1089,
+      "denied": 404,
+      "approved": 1096,
       "issues": {
         "CODE_COMPATIBILITY": 500,
         "MISSING_MODIFIER": 417,
@@ -59,8 +59,8 @@
     "test": {
       "rows": 1500,
       "groups": 375,
-      "denied": 375,
-      "approved": 1125,
+      "denied": 376,
+      "approved": 1124,
       "issues": {
         "CODE_COMPATIBILITY": 580,
         "MISSING_MODIFIER": 384,
@@ -109,9 +109,9 @@
   },
   "risk_cuts": [
     0.13,
-    0.25
+    0.3
   ],
-  "training_seconds": 37.47724619999644,
+  "training_seconds": 60.44963609997649,
   "validation": {
     "dummy": {
       "compatibility": {
@@ -288,29 +288,29 @@
             "brier": 0.13354603401360546
           }
         },
-        "fit_seconds": 0.5258681999985129
+        "fit_seconds": 0.8850780999637209
       },
       "denial_risk": {
-        "support": 411,
+        "support": 404,
         "confusion_matrix": [
           [
-            1089,
+            1096,
             0
           ],
           [
-            411,
+            404,
             0
           ]
         ],
-        "accuracy": 0.726,
+        "accuracy": 0.7306666666666667,
         "precision": null,
         "recall": 0.0,
         "f1": 0.0,
         "roc_auc": 0.5,
-        "pr_auc": 0.637,
-        "average_precision": 0.274,
-        "brier": 0.19921787755102036,
-        "fit_seconds": 0.5658308000129182
+        "pr_auc": 0.6346666666666667,
+        "average_precision": 0.2693333333333333,
+        "brier": 0.197098306122449,
+        "fit_seconds": 0.5834230000036769
       }
     },
     "logistic": {
@@ -488,29 +488,29 @@
             "brier": 3.259762422931321e-05
           }
         },
-        "fit_seconds": 1.0278872999770101
+        "fit_seconds": 1.6829118999885395
       },
       "denial_risk": {
-        "support": 411,
+        "support": 404,
         "confusion_matrix": [
           [
-            759,
-            330
+            920,
+            176
           ],
           [
-            145,
-            266
+            116,
+            288
           ]
         ],
-        "accuracy": 0.6833333333333333,
-        "precision": 0.4463087248322148,
-        "recall": 0.6472019464720195,
-        "f1": 0.5283018867924528,
-        "roc_auc": 0.7330370727849163,
-        "pr_auc": 0.5006120442283223,
-        "average_precision": 0.5027366180048986,
-        "brier": 0.17293661703021493,
-        "fit_seconds": 0.6982429000199772
+        "accuracy": 0.8053333333333333,
+        "precision": 0.6206896551724138,
+        "recall": 0.7128712871287128,
+        "f1": 0.663594470046083,
+        "roc_auc": 0.855046704487967,
+        "pr_auc": 0.6787830833528307,
+        "average_precision": 0.6806390288113809,
+        "brier": 0.13215154364095477,
+        "fit_seconds": 1.05716999998549
       }
     },
     "forest": {
@@ -688,29 +688,29 @@
             "brier": 0.003383911545915982
           }
         },
-        "fit_seconds": 15.392356900003506
+        "fit_seconds": 26.2017715999973
       },
       "denial_risk": {
-        "support": 411,
+        "support": 404,
         "confusion_matrix": [
           [
-            537,
-            552
+            807,
+            289
           ],
           [
-            75,
-            336
+            89,
+            315
           ]
         ],
-        "accuracy": 0.582,
-        "precision": 0.3783783783783784,
-        "recall": 0.8175182481751825,
-        "f1": 0.5173210161662818,
-        "roc_auc": 0.7071444370714443,
-        "pr_auc": 0.4524732007403369,
-        "average_precision": 0.45422442475080504,
-        "brier": 0.17928648394561675,
-        "fit_seconds": 15.156317600019975
+        "accuracy": 0.748,
+        "precision": 0.5215231788079471,
+        "recall": 0.7797029702970297,
+        "f1": 0.625,
+        "roc_auc": 0.8362068186745681,
+        "pr_auc": 0.6407206654670159,
+        "average_precision": 0.6416589854422572,
+        "brier": 0.14063030735356438,
+        "fit_seconds": 23.36203590000514
       }
     }
   },
@@ -891,43 +891,43 @@
       }
     },
     "denial_risk": {
-      "support": 375,
+      "support": 376,
       "confusion_matrix": [
         [
-          734,
-          391
+          938,
+          186
         ],
         [
-          123,
-          252
+          98,
+          278
         ]
       ],
-      "accuracy": 0.6573333333333333,
-      "precision": 0.39191290824261277,
-      "recall": 0.672,
-      "f1": 0.4950884086444008,
-      "roc_auc": 0.735973925925926,
-      "pr_auc": 0.5017575139970187,
-      "average_precision": 0.5030596928130305,
-      "brier": 0.16061408728900334
+      "accuracy": 0.8106666666666666,
+      "precision": 0.5991379310344828,
+      "recall": 0.7393617021276596,
+      "f1": 0.6619047619047619,
+      "roc_auc": 0.866458128265314,
+      "pr_auc": 0.7116813264055053,
+      "average_precision": 0.7122332325136315,
+      "brier": 0.11972678459626682
     },
     "bands": {
       "LOW": {
-        "rows": 387,
-        "denied": 30
+        "rows": 694,
+        "denied": 37
       },
       "MEDIUM": {
-        "rows": 470,
-        "denied": 93
+        "rows": 342,
+        "denied": 61
       },
       "HIGH": {
-        "rows": 643,
-        "denied": 252
+        "rows": 464,
+        "denied": 278
       }
     }
   },
   "mean_inference_ms": {
-    "compatibility": 4.9651309999171644,
-    "denial_risk": 2.6475599998957478
+    "compatibility": 9.823925999808125,
+    "denial_risk": 4.820023000356741
   }
 }

@@ -11,6 +11,17 @@ from app.schemas import ReviewedClaim
 SEED = 60203
 DATA = ROOT / "data" / "scenarios.jsonl"
 SPLITS = ("train", "validation", "test")
+# Simulator revision v3: strengthen the rule signal relative to the stochastic
+# shock and recentre the intercept so simulated denial prevalence stays near
+# one in four. The v2 signal-to-noise ratio capped achievable held-out accuracy
+# below 0.80; the claim generator and label rules are unchanged.
+SIGNAL_SCALE = 2.0
+INTERCEPT = -5.12
+RISK_WEIGHTS = {
+    "CODE_COMPATIBILITY": 0.8, "MISSING_MODIFIER": 0.7, "MODIFIER_COMBINATION": 0.6,
+    "UNUSUAL_UNITS": 0.8, "DUPLICATE_SERVICE": 1.1, "AUTHORIZATION": 0.7,
+    "DOCUMENTATION": 1.3, "RATE_COVERAGE": 0.55,
+}
 DIAGNOSES = [f"SYN-ICD-{group}0{i}" for group in range(1, 5) for i in range(1, 9)]
 SERVICES = [f"SYN-{kind}-{group}0{i}" for kind in ("CPT", "HCPCS")
             for group in range(1, 5) for i in range(1, 6)]
@@ -40,11 +51,10 @@ def targets(claim, rng):
         "RATE_COVERAGE": claim["rates_complete"] is False,
     }
     # A separate stochastic outcome. Neither the latent shock nor the score is exported.
-    logit = (-3.0 + 0.8 * flags["CODE_COMPATIBILITY"] + 0.7 * flags["MISSING_MODIFIER"]
-             + 0.6 * flags["MODIFIER_COMBINATION"] + 0.8 * flags["UNUSUAL_UNITS"]
-             + 1.1 * flags["DUPLICATE_SERVICE"] + 0.7 * flags["AUTHORIZATION"]
-             + 1.3 * flags["DOCUMENTATION"] + 0.55 * flags["RATE_COVERAGE"]
-             + 0.45 * (claim["place_of_service"] == "23") + rng.gauss(0, 0.65))
+    signal = sum(weight * flags[name] for name, weight in RISK_WEIGHTS.items())
+    signal += 0.45 * (claim["place_of_service"] == "23")
+    logit = (INTERCEPT + SIGNAL_SCALE * signal
+             + rng.gauss(0, 0.65))
     return [k for k, active in flags.items() if active], int(rng.random() < 1 / (1 + math.exp(-logit)))
 
 

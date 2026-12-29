@@ -3,60 +3,78 @@
 
 :root {
   color-scheme: light;
-  --deep: #12344A;
-  --teal: #0B716C;
-  --accent: #28C9B7;
-  --cream: #F7FCFF;
-  --bg: #EDF4FA;
-  --panel: var(--cream);
-  --subtle: #E3EDF6;
-  --line: #CEDCE9;
-  --ink: #132438;
-  --muted: #4E6378;
-  --success: #15803D;
-  --warning: #B45309;
-  --error: #C2410C;
-  --accent-bg: #d9f2ee;
-  --accent-ink: var(--deep);
-  --success-bg: #dcfce7;
-  --success-ink: #14532d;
-  --warning-bg: #fef3c7;
-  --warning-ink: #78350f;
-  --danger-bg: #ffedd5;
-  --danger-ink: #7c2d12;
+  --deep: #153d31;
+  --teal: #26664e;
+  --accent: #4c8a6c;
+  --cream: #fdfaf1;
+  --bg: #f2ecdf;
+  --panel: #fbf8ef;
+  --subtle: #ebe4d4;
+  --line: #d9d1bf;
+  --ink: #1d342b;
+  --muted: #5f6e60;
+  --success: #2c7a57;
+  --warning: #9a6218;
+  --error: #b34a2b;
+  --accent-bg: #e2ecde;
+  --accent-ink: #1f4d3c;
+  --success-bg: #e1eedf;
+  --success-ink: #1c4a35;
+  --warning-bg: #f6e7c8;
+  --warning-ink: #6d470f;
+  --danger-bg: #f6dfd4;
+  --danger-ink: #7a2f17;
   --space: 8px;
   --card: 16px;
   --nested: 12px;
   --control: 8px;
-  --shadow: 0 16px 35px #132d4917, 0 3px 8px #132d4908;
-  --scroll-thumb: #579b9b;
+  --shadow: 0 16px 35px #3a342317, 0 3px 8px #3a34230a;
+  --scroll-thumb: #abb6a1;
+  --scroll-thumb-hover: #879680;
   --mono: 'Spline Sans Mono', Consolas, ui-monospace, monospace;
 }
 @utility clinical-dark {
   color-scheme: dark;
-  --deep: #142942;
-  --bg: #0D182A;
-  --panel: #172740;
-  --subtle: #203650;
-  --line: #385572;
-  --ink: #F1F8FF;
-  --muted: #BBD0E1;
-  --accent-bg: #18464C;
-  --accent-ink: #a2eee1;
-  --success-bg: #204d37;
-  --success-ink: #b1f6cb;
-  --warning-bg: #533919;
-  --warning-ink: #ffe2a3;
-  --danger-bg: #552c1d;
-  --danger-ink: #ffd4bd;
-  --scroll-thumb: #68b7ba;
+  --deep: #12352a;
+  --teal: #398564;
+  --accent: #8fcaa8;
+  --cream: #f5f0e2;
+  --bg: #0f1a16;
+  --panel: #16251f;
+  --subtle: #1e3029;
+  --line: #324a3f;
+  --ink: #f3efe2;
+  --muted: #b3c2b6;
+  --accent-bg: #1d3d31;
+  --accent-ink: #b6e3c9;
+  --success-bg: #1d4232;
+  --success-ink: #b0e8c5;
+  --warning-bg: #48381d;
+  --warning-ink: #f2dfb0;
+  --danger-bg: #4a2d20;
+  --danger-ink: #f4cdb8;
+  --scroll-thumb: #50695b;
+  --scroll-thumb-hover: #6c8877;
 }
 :root[data-theme=dark] { @apply clinical-dark; }
 @media (prefers-color-scheme: dark) {
   :root[data-theme=system] { @apply clinical-dark; }
 }
+html { background: var(--bg); }
 body { background: var(--bg); color: var(--ink); font: 14px/1.45 'Inter Variable',system-ui,sans-serif; font-variant-numeric: tabular-nums; }
-:root, * { scrollbar-color: var(--scroll-thumb) var(--bg); scrollbar-width: thin; }
+/* Thin, arrow-free scrollbars. WebKit/Blink ignores ::-webkit-scrollbar when
+   scrollbar-color is set, so the standards properties target Firefox only. */
+@supports not selector(::-webkit-scrollbar) {
+  :root, * { scrollbar-color: var(--scroll-thumb) transparent; scrollbar-width: thin; }
+}
+*::-webkit-scrollbar { width: 10px; height: 10px; }
+*::-webkit-scrollbar-track { background: transparent; }
+*::-webkit-scrollbar-thumb {
+  background: var(--scroll-thumb); border: 3px solid transparent; border-radius: 999px;
+  background-clip: padding-box;
+}
+*::-webkit-scrollbar-thumb:hover { background: var(--scroll-thumb-hover); border-width: 2px; background-clip: padding-box; }
+*::-webkit-scrollbar-corner, *::-webkit-scrollbar-button { background: transparent; display: none; width: 0; height: 0; }
 code, .numeric, .stat-card dd { font-family: var(--mono); font-variant-numeric: tabular-nums; }
 h1,h2,h3,strong,label { font-weight: 600; }
 h1 { font-size: 24px; line-height: 1.33; letter-spacing: -.4px; }
@@ -65,7 +83,7 @@ h3 { font-size: 16px; }
 svg { flex: none; }
 button:not(:disabled),select,summary,.upload-field { cursor: pointer; }
 button,a,input,select,textarea,summary { transition: background-color 120ms,border-color 120ms,box-shadow 120ms; }
-:focus-visible,.upload-field:focus-within { outline: 3px solid var(--teal); outline-offset: 3px; box-shadow: 0 0 0 3px white; }
+:focus-visible,.upload-field:focus-within { outline: 3px solid var(--teal); outline-offset: 3px; box-shadow: 0 0 0 3px var(--panel); }
 .muted,small { color: var(--muted); }
 .surface,.auth-form-area,dialog,.toast,.profile-popover {
   background: var(--panel); color: var(--ink); border: 1px solid var(--line);
@@ -90,15 +108,31 @@ button,a,input,select,textarea,summary { transition: background-color 120ms,bord
 .badge-warning { background: var(--warning-bg); color: var(--warning-ink); }
 .badge-danger,.toast-danger,.error-state,.field-error { background: var(--danger-bg); color: var(--danger-ink); }
 .field,.filter-field { display: grid; gap: 4px; font-size: 13px; min-width: 0; }
-.field :is(input,textarea,select),.filter-field select,.search-field,.theme-switch {
+.field :is(input,textarea,select),.filter-field select,.search-field {
   width: 100%; min-width: 0; min-height: 44px; border: 1px solid var(--line); border-radius: var(--control);
   padding: 8px 12px; font-size: 14px; background: var(--panel); color: var(--ink); font-weight: 400;
 }
 .field textarea { min-height: 96px; }
 .field input::placeholder,.search-field input::placeholder { color: var(--muted); opacity: 1; }
 .field [aria-invalid=true] { border-color: var(--error); }
-.theme-switch,.search-field { display: flex; align-items: center; gap: 8px; }
-.theme-switch select,.search-field input { min-width: 0; width: 100%; background: var(--panel); }
+.search-field { display: flex; align-items: center; gap: 8px; }
+.search-field input { min-width: 0; width: 100%; background: var(--panel); }
+/* Segmented theme control */
+.theme-switch {
+  display: inline-flex; align-items: center; gap: 2px; width: max-content; padding: 3px;
+  border: 1px solid var(--line); border-radius: 999px; background: var(--subtle);
+}
+.theme-switch .theme-option {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 30px;
+  padding: 4px 9px; border-radius: 999px; color: var(--muted); background: transparent;
+  font-size: 11px; font-weight: 650; line-height: 1; white-space: nowrap;
+  transition: background-color 150ms, color 150ms, box-shadow 150ms;
+}
+.theme-switch .theme-option:hover { color: var(--ink); }
+.theme-switch .theme-option[aria-pressed=true] {
+  color: var(--accent-ink); background: var(--panel); box-shadow: 0 1px 3px #1d2a211f, 0 0 0 1px var(--line);
+}
+.theme-switch .theme-option:focus-visible { outline-offset: 2px; box-shadow: none; }
 .upload-field,.empty-state { display: grid; justify-items: center; gap: 12px; text-align: center; padding: 32px 16px; overflow-wrap: anywhere; }
 .upload-field { background: var(--subtle); border: 2px dashed var(--accent); border-radius: var(--nested); }
 .upload-field[data-dragging=true] { background: var(--accent-bg); }
@@ -141,21 +175,21 @@ body:has(dialog[open]) { overflow: hidden; }
 .guard,.standalone { max-width: min(92%,560px); margin: 12vh auto; }
 .brand { display: inline-flex; align-items: center; gap: 8px; font-size: 20px; letter-spacing: -.5px; }
 .brand small { display: block; font-size: 12px; }
-.brand-mark { background: linear-gradient(150deg,#21395a,#0b746d); color: #e5fffb; border: 1px solid #36bcb15c; border-radius: var(--nested); }
+.brand-mark { background: linear-gradient(150deg,#1e4a3b,#2f6f58); color: #f4ecd8; border: 1px solid #d9c8965c; border-radius: var(--nested); }
 .auth-layout { display: grid; grid-template-columns: 55fr 45fr; min-height: 100dvh; }
-.auth-panel { position: relative; isolation: isolate; overflow: clip; background: radial-gradient(ellipse at 91% 48%,#0e67678f,transparent 63%),radial-gradient(ellipse at 16% 87%,#35487998,transparent 70%),#09162b; color: var(--cream); padding: clamp(32px,4.45vw,80px); display: flex; flex-direction: column; justify-content: space-between; gap: 40px; }
+.auth-panel { position: relative; isolation: isolate; overflow: clip; background: radial-gradient(ellipse at 91% 48%,#2f6d5670,transparent 63%),radial-gradient(ellipse at 16% 87%,#9c865455,transparent 70%),#10271f; color: var(--cream); padding: clamp(32px,4.45vw,80px); display: flex; flex-direction: column; justify-content: space-between; gap: 40px; }
 .auth-home { align-self: start; }
-.auth-network { position: absolute; inset: 8% 0 0; width: 100%; height: 85%; z-index: -1; color: #75e9d57a; pointer-events: none; }
+.auth-network { position: absolute; inset: 8% 0 0; width: 100%; height: 85%; z-index: -1; color: #cfe3c77a; pointer-events: none; }
 .auth-panel h2 { font-size: clamp(33px,4.3vw,70px); font-weight: 780; line-height: 1.03; letter-spacing: -.06em; }
-.auth-panel h2 span { color: #8ff5e2; }
-.auth-panel-content p { margin-top: 17px; font-size: 15px; color: #d6e9f3; max-width: 50ch; }
-.auth-panel-content .auth-kicker { margin-bottom: 12px; color: #91efd9; text-transform: uppercase; letter-spacing: .13em; font: 680 12px/1.4 var(--mono); }
-.auth-pulse { width: min(100%, 470px); color: #5af4dd; margin-top: 10px; }
+.auth-panel h2 span { color: #ecdfb8; }
+.auth-panel-content p { margin-top: 17px; font-size: 15px; color: #e3e6d3; max-width: 50ch; }
+.auth-panel-content .auth-kicker { margin-bottom: 12px; color: #e6d5a4; text-transform: uppercase; letter-spacing: .13em; font: 680 12px/1.4 var(--mono); }
+.auth-pulse { width: min(100%, 470px); color: #d9c896; margin-top: 10px; }
 .auth-pulse .pulse-base,.auth-pulse .pulse-trace { stroke: currentColor; stroke-width: 1.5; }
-.auth-pulse .pulse-base { opacity: .22; }
-.auth-pulse .pulse-trace { opacity: .65; }
-.auth-panel-footer { display: flex; align-items: center; gap: 8px; font-size: 12px; }
-.auth-panel-footer svg { color: #68e7d9; }
+.auth-pulse .pulse-base { opacity: .24; }
+.auth-pulse .pulse-trace { opacity: .7; }
+.auth-panel-footer { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #e7e3d0; }
+.auth-panel-footer svg { color: #ddcb98; }
 .auth-panel-footer svg:last-child { margin-left: 16px; }
 .auth-side { position: relative; display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 88px 24px; background: radial-gradient(ellipse at 100% 0, var(--accent-bg), transparent 45%),var(--bg); }
 .auth-toolbar { position: absolute; top: 24px; right: 24px; }

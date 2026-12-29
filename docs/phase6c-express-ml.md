@@ -15,8 +15,8 @@ $py = Join-Path $ml '.venv\Scripts\python.exe'
 $env:ML_SERVICE_HOST = '127.0.0.1'
 $env:ML_SERVICE_PORT = '8000'
 $env:ML_MODEL_DIR = Join-Path $ml 'artifacts'
-$env:ML_COMPATIBILITY_MANIFEST_SHA256 = '2884c9aa0b57a127cc16f46df0f574043cb6f9f4fe24d59abb2b94492a245107'
-$env:ML_DENIAL_RISK_MANIFEST_SHA256 = '0b8d9b8ee601f991cf7956d51d63dfc515c64cc7d37d51bc75e382c1c2c090fb'
+$env:ML_COMPATIBILITY_MANIFEST_SHA256 = '75bd3edddfff203874ca9c71d63ba5021b7240bfca9676e66294a2925871db0b'
+$env:ML_DENIAL_RISK_MANIFEST_SHA256 = '7cc56c5e143cd93a306e00d7cfa97cc3945139c3b551506a4bf410d2beceabb8'
 $env:ML_SERVICE_TOKEN = (& $py -c "import secrets; print(secrets.token_urlsafe(48))")
 if ($LASTEXITCODE -or !$env:ML_SERVICE_TOKEN) { throw 'Temporary token generation failed' }
 $env:ML_API_URL = 'http://127.0.0.1:8000'
@@ -49,7 +49,7 @@ The `risk-missing` mode requires a separate Uvicorn launch with a **temporary** 
 
 | FastAPI condition | Express status | Compatibility | Risk |
 | --- | --- | --- | --- |
-| Both loaded, `/ready` 200 | 200 | `RULES_AND_ML`, `MODIFIER_COMBINATION` | 0.14730734182574193, MEDIUM; review modifier combination |
+| Both loaded, `/ready` 200 | 200 | `RULES_AND_ML`, `MODIFIER_COMBINATION` | 0.04839448270693576, LOW; review modifier combination |
 | Wrong service credential | 200 | `RULE_ONLY`, `AUTH_FAILED` | `UNAVAILABLE`, `AUTH_FAILED` |
 | Risk files absent, `/ready` 503 | 200 | `RULES_AND_ML`, `MODIFIER_COMBINATION` | `UNAVAILABLE`, `MODEL_NOT_READY` |
 | Server stopped | 200 | `RULE_ONLY`, `SERVICE_UNAVAILABLE` | `UNAVAILABLE`, `SERVICE_UNAVAILABLE` |

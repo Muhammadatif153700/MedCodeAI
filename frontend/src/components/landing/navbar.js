@@ -30,7 +30,6 @@ export function LandingNavbar() {
     const landing = document.getElementById('home');
     const targets = sections.map(([id]) => document.getElementById(id)).filter(Boolean);
     let frame = 0;
-    let linkFrame = 0;
     function measure() {
       frame = 0;
       const current = targets.findLast(section => section.getBoundingClientRect().top <= 155);
@@ -46,15 +45,10 @@ export function LandingNavbar() {
       if (!target || !landing.contains(target)) return;
       event.preventDefault();
       if (location.hash !== anchor.hash) history.pushState(null, '', anchor.hash);
-      cancelAnimationFrame(linkFrame);
-      linkFrame = requestAnimationFrame(() => {
-        // End any preceding smooth scroll before starting a new one.
-        window.scrollTo({ top: window.scrollY, behavior: 'instant' });
-        if (!target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1');
-        target.focus({ preventScroll: true });
-        const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        target.scrollIntoView({ block: 'start', behavior: reduced ? 'instant' : 'smooth' });
-      });
+      if (!target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1');
+      target.focus({ preventScroll: true });
+      target.scrollIntoView({ block: 'start', behavior: 'instant' });
+      schedule();
     }
     schedule();
     landing.addEventListener('click', followSection);
@@ -63,7 +57,6 @@ export function LandingNavbar() {
     window.addEventListener('hashchange', schedule);
     return () => {
       cancelAnimationFrame(frame);
-      cancelAnimationFrame(linkFrame);
       landing.removeEventListener('click', followSection);
       window.removeEventListener('scroll', schedule);
       window.removeEventListener('resize', schedule);

@@ -22,7 +22,7 @@ export function Dashboard() {
   const { user } = useAuth();
   const summary = useApiQuery('/dashboard/summary');
   const statistics = useApiQuery('/dashboard/statistics');
-  const activity = useApiQuery('/dashboard/recent-activity', { limit: 8 });
+  const activity = useApiQuery('/dashboard/recent-activity', { limit: 5 });
   const failed = [summary, statistics, activity].find(item => item.error);
   const loading = [summary, statistics, activity].some(item => item.loading);
   if (loading) return <><PageHeader title="Dashboard" description="Your role-aware clinical and billing overview." /><Skeleton label="Loading dashboard" rows={6} /></>;
@@ -40,7 +40,7 @@ export function Dashboard() {
         })}</div>
       </ContextDrawer>
     </PageHeader>
-    <BentoGrid>
+    <BentoGrid className="dashboard-bento">
       <StatCard label="Total encounters" value={value(summary.data, 'totalEncounters')} icon={Users} />
       <StatCard label="Records analyzed" value={value(summary.data, 'recordsAnalyzed')} icon={FileText} />
       <StatCard label="Pending reviews" value={value(summary.data, 'pendingReviews')} icon={ClipboardList} />

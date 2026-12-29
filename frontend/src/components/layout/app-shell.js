@@ -14,6 +14,7 @@ import { Skeleton } from '@/components/ui/surfaces';
 import { AccessDenied } from './route-message';
 import { BrandSymbol } from './brand';
 import { markIntroSeen } from '@/lib/intro-session';
+import { SplashScreen } from '@/components/landing/splash-screen';
 
 function Navigation({ role, pathname, onNavigate }) {
   return <nav aria-label="Workspace modules" className="module-nav">
@@ -97,6 +98,7 @@ export function AppShell({ children }) {
     router.replace('/');
   }
   return <div className={`app-shell ${collapsed ? 'collapsed' : ''}`}>
+    <SplashScreen scope="workspace" />
     <svg className="canopy" aria-hidden="true" viewBox="0 0 1440 540" preserveAspectRatio="none">
       <defs><linearGradient id="teal" x2="100%" y2="55%"><stop stopColor="var(--deep)"/><stop offset="1" stopColor="var(--teal)"/></linearGradient></defs>
       <path fill="url(#teal)" d="M0 0H1440V415C1180 510 938 220 588 300S230 461 0 510Z"/>

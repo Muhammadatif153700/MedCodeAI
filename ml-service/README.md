@@ -37,11 +37,11 @@ if ($LASTEXITCODE) { throw 'Training or evaluation failed' }
 
 Review the training code, metrics and locally produced files before approving. Joblib can execute code. Use **only** manifest SHA-256 values captured from the trusted training run. Never approve a download or accept a hash solely because it is beside a file. See the [trust procedure](artifacts/README.md).
 
-The independently recorded manifest hashes for the Phase 10 v2 build are:
+The independently recorded manifest hashes for the v3 build (simulator recalibrated in Phase 16; see the [AI accuracy note](../docs/phase16-ai-accuracy.md)) are:
 
 ```powershell
-$env:ML_COMPATIBILITY_MANIFEST_SHA256 = '2884c9aa0b57a127cc16f46df0f574043cb6f9f4fe24d59abb2b94492a245107'
-$env:ML_DENIAL_RISK_MANIFEST_SHA256 = '0b8d9b8ee601f991cf7956d51d63dfc515c64cc7d37d51bc75e382c1c2c090fb'
+$env:ML_COMPATIBILITY_MANIFEST_SHA256 = '75bd3edddfff203874ca9c71d63ba5021b7240bfca9676e66294a2925871db0b'
+$env:ML_DENIAL_RISK_MANIFEST_SHA256 = '7cc56c5e143cd93a306e00d7cfa97cc3945139c3b551506a4bf410d2beceabb8'
 ```
 
 For a new build, use these commands **instead** and paste the corresponding trusted `training.train` output:
